@@ -14,6 +14,7 @@ All notable changes to AdAstro are documented in this file.
 
 ### Changed
 - Redesigned article listings, article pages, feature grids and calls to action. The homepage keeps its original illustration and defaults to a cinematic hero.
+- Inline footer icons and the feature grid's heading weight avoid three extra font downloads on the Loan Box homepage.
 - Updated Astro, hosting adapters, React, Supabase, the MCP SDK and supporting packages. The Node.js 22 minimum is now 22.23.4.
 - The editor and MCP now use `default`, `home`, `blog` and `landing`. Migration `014` converts pages and saved versions using the retired `content` template.
 - Admin and MCP page saves now commit the page, ordered sections and version history together. Reordering keeps section IDs stable. A stale edit or restore can be rejected before overwriting newer work.
