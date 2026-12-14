@@ -137,8 +137,9 @@ Locale settings:
 | `npm run local:db:full` | Local Supabase reset + schema + seed |
 | `npm run verify:netlify` | Run tests and a Netlify-targeted production build |
 | `npm run smoke:hosted` | Run lightweight hosted smoke checks against `BASE_URL` |
+| `npm run typecheck` | Check application and test TypeScript without emitting files |
 | `npm run verify:quick` | Fast local validation (core DB + targeted tests) |
-| `npm run verify:full` | Local reset, seed, database rollback checks, full tests and build |
+| `npm run verify:full` | Local reset, seed, database rollback checks, typecheck, full tests and build |
 
 ### Netlify CLI Workflow
 Use a linked Netlify repo for low-cost preview validation:
@@ -169,9 +170,7 @@ Notes:
 ## Testing & Quality
 - `npm run test` (watch) / `npm run test:run` (CI) execute Vitest and the React component suites.
 - `npm run test:ui` starts the Vitest UI dashboard.
-- Before tagging a release, run:
-  - `npm run test:run`
-  - `npm run build`
+- Before tagging, run `npm run typecheck` and complete the [release gates](docs/release-gates.md) for the current candidate.
 
 ## Maintenance Model
 AdAstro is currently maintained by a single developer. The codebase has automated checks and hardening, but it is not positioned as an enterprise-certified platform. Treat releases as best-effort open-source software and validate in staging before production rollouts.

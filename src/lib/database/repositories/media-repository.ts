@@ -1,7 +1,13 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase, supabaseAdmin } from '../../supabase.js';
 import { getStorageBucketConfig } from '../../storage/buckets.js';
 import type { MediaAsset } from '../../types/index.js';
 import type { Database } from '../../supabase.js';
+
+const PUBLIC_MEDIA_COLUMNS = 'id,filename,storage_path,alt_text,caption,mime_type,file_size,dimensions,created_at';
+type MediaRow = Database['public']['Tables']['media_assets']['Row'];
+type PrivateMediaFields = Extract<keyof MediaRow, 'uploaded_by' | `original_${string}`>;
+type SelectedMedia = Omit<MediaRow, PrivateMediaFields> & Partial<Pick<MediaRow, PrivateMediaFields>>;
 
 export interface MediaAssetFilters {
   mimeType?: string;
@@ -14,17 +20,16 @@ export interface MediaAssetFilters {
 export class MediaRepository {
   constructor(private readonly useAdmin = false) {}
 
-  private selectColumns(): string {
-    return this.useAdmin
-      ? '*'
-      : 'id,filename,storage_path,alt_text,caption,mime_type,file_size,dimensions,created_at';
+  private selectAssets(options?: { count: 'exact' }) {
+    const assets = this.supabase.from('media_assets');
+    return this.useAdmin ? assets.select('*', options) : assets.select(PUBLIC_MEDIA_COLUMNS, options);
   }
 
-  protected get supabase() {
+  protected get supabase(): SupabaseClient<Database> {
     return this.useAdmin ? supabaseAdmin : supabase;
   }
 
-  protected get supabaseAdmin() {
+  protected get supabaseAdmin(): SupabaseClient<Database> {
     return supabaseAdmin;
   }
   /**
@@ -74,9 +79,7 @@ export class MediaRepository {
    * Get media asset by ID
    */
   async findById(id: string): Promise<MediaAsset | null> {
-    const { data, error } = await this.supabase
-      .from('media_assets')
-      .select(this.selectColumns())
+    const { data, error } = await this.selectAssets()
       .eq('id', id)
       .single();
 
@@ -93,9 +96,7 @@ export class MediaRepository {
   async findMany(filters: MediaAssetFilters = {}): Promise<{ assets: MediaAsset[], total: number }> {
     const { limit = 20, offset = 0, mimeType, search, uploadedBy } = filters;
 
-    let query = this.supabase
-      .from('media_assets')
-      .select(this.selectColumns(), { count: 'exact' });
+    let query = this.selectAssets({ count: 'exact' });
 
     if (mimeType) {
       query = query.like('mime_type', `${mimeType}%`);
@@ -211,9 +212,7 @@ export class MediaRepository {
     unoptimizedFormats: MediaAsset[];
     missingAltText: MediaAsset[];
   }> {
-    const { data, error } = await this.supabase
-      .from('media_assets')
-      .select(this.selectColumns());
+    const { data, error } = await this.selectAssets();
 
     if (error) {
       throw new Error(`Failed to get media assets: ${error.message}`);
@@ -255,7 +254,7 @@ export class MediaRepository {
   /**
    * Map database row to MediaAsset interface
    */
-  async mapToMediaAsset(data: Database['public']['Tables']['media_assets']['Row']): Promise<MediaAsset> {
+  async mapToMediaAsset(data: SelectedMedia): Promise<MediaAsset> {
     const storagePath = typeof data.storage_path === 'string' ? data.storage_path : '';
     const isDirectPath = storagePath.startsWith('/') || storagePath.startsWith('http://') || storagePath.startsWith('https://');
     let url = storagePath;
@@ -272,8 +271,8 @@ export class MediaRepository {
       filename: data.filename,
       url,
       storagePath,
-      altText: data.alt_text,
-      caption: data.caption,
+      altText: data.alt_text ?? undefined,
+      caption: data.caption ?? undefined,
       mimeType: data.mime_type,
       fileSize: data.file_size,
       dimensions: this.parseDimensions(data.dimensions),

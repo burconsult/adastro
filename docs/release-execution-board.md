@@ -1,87 +1,33 @@
 # Release Execution Board
 
-This file tracks only the current release candidate. Completed release history belongs in `CHANGELOG.md`, Git tags, and GitHub releases rather than accumulating here.
+## 1.7.0 candidate assessment · 14 December 2026
 
-## Current Candidate
+**Hold publication.** The changes can be deployed after CI and preview checks. Keep the package at 1.6.0 and the changelog under Unreleased until release approval. This assessment records local validation before merge. See the [release gates](release-gates.md) for the evidence required to tag.
 
-- Target: `v1.6.0`
-- Status: all release gates passed; ready to tag and publish
-- Release type: minor
-- Rationale: content version history, privileged-function hardening, reliable scheduled publishing, editorial audit trail, and the Astro 7 runtime refresh
-
-## Status Legend
-
-- `TODO` - not yet run for this candidate.
-- `IN_PROGRESS` - active work or incomplete evidence.
-- `PASS` - verified for this candidate.
-- `FAIL` - verified regression or unmet exit criterion.
-- `BLOCKED` - an external prerequisite prevents verification.
-
-## Gate Board
-
-| Gate | Area | Status | Current evidence or remaining work |
+| Gate | Area | Status | Current evidence and remaining work |
 | --- | --- | --- | --- |
-| G1 | Setup/install flow | PASS | A fresh local reset replayed the consolidated baseline and all applicable upgrade migrations through 011, loaded seed content, and passed database/default-content verification with Supabase CLI 2.110.0. |
-| G2 | Core schema and migrations | PASS | Production has migrations 008-011, private version tables, service-only RPC grants, and the one-minute scheduler job. |
-| G3 | Feature lifecycle | PASS | Full local feature lifecycle verification passed. |
-| G4 | Auth and security defaults | PASS | Auth, RLS, function ACL, and request-guard tests passed; runtime audit is clean. |
-| G5 | Media and storage | PASS | Authenticated production upload, public render, and deletion passed after the privileged metadata-lookup fix deployed. |
-| G6 | Themes and accessibility | PASS | Theme contract and automated accessibility coverage passed. |
-| G7 | Default content and page model | PASS | Seed and default-content verification passed. |
-| G8 | Admin and editorial workflows | PASS | Production draft resaves created two versions and two audit events; the scheduler job is active and its minute worker is completing successfully. |
-| G9 | SEO, routing, and canonical URLs | PASS | Automated route, sitemap, RSS, and metadata coverage passed. |
-| G10 | Hosted performance | PASS | Mobile Lighthouse on the current production build scored 96-99 performance and 100 accessibility/best-practices/SEO across home, index, and article routes. |
-| G11 | Automated validation and deployment parity | PASS | 828 tests, Netlify build, Vercel build, structural checks, dependency audit, and nine-route hosted smoke passed on 2026-08-04. |
-| G12 | Release hygiene and documentation | PASS | Release hygiene passed; package, architecture map, changelog, and candidate metadata are prepared for `v1.6.0`. |
+| G1 | Setup and installation | BLOCKED | Isolated local core and seeded installs passed. Fresh Vercel and Netlify setup against a new Supabase project remains unverified. Existing previews use different setup state. |
+| G2 | Schema and migrations | PASS | Verified local schema through 015, atomic saves, scheduled revisions and private helper grants. The live migration history includes 012–015. The minute worker completed 15 runs in the 15-minute sample. |
+| G3 | Feature lifecycle | IN_PROGRESS | Local activation, use, deactivation, purge and reinstall passed for AI, comments and newsletter. Verify retained-data reinstall and provider actions on staging. AI request tests used mocks. |
+| G4 | Auth and security defaults | PASS | Signed-out, role, MFA and database permission checks passed. Both npm audits were clean. See the hosted advisor follow-ups below. |
+| G5 | Media and storage | PASS | On a fresh local stack the admin API uploaded a JPEG, the public WebP returned 200 and deletion returned 204. Repeated after applying all six owner-only storage policies. |
+| G6 | Themes and accessibility | PASS | All ten theme contracts passed. Browser checks verified theme fonts, preview reset, light and dark modes, and pausing motion in the visual editor. |
+| G7 | Default content | PASS | Five seeded posts, four system pages and six navigation links passed verification. |
+| G8 | Admin and editorial workflows | PASS | Local publish, version history and deletion passed for posts and pages. Checked draft recovery, three preview widths, scheduled update load and cancellation, audit paging, CSV and JSON export, and rejection of one-day retention. |
+| G9 | SEO and routing | IN_PROGRESS | Local pagination, search, sitemap and draft exclusion passed. Verify deployed archive paths, links, canonical URLs and metadata with the current build. |
+| G10 | Hosted performance | IN_PROGRESS | Record mobile Lighthouse and regional PageSpeed Insights on home, index and article after deployment. The initial PSI API request was rate limited. |
+| G11 | Automated validation and deployment parity | IN_PROGRESS | Clean install, strict typecheck, 1,026 tests in 144 files with no skips, both adapter builds and local checks passed. Attach CI, preview and deployed smoke results for this revision. |
+| G12 | Release hygiene and documentation | IN_PROGRESS | Upgrade instructions and Unreleased notes cover 012–015. Version promotion and publication require a separate decision. |
 
-All gates must be `PASS` before tagging.
+## Reproduction and known issues
 
-## Candidate Evidence
+- Used Node.js 22.23.4 and Supabase CLI 3.6.0. Ran `npm ci`, `npm ls --all`, both full and runtime-only audits, `verify:quick` (47 tests), `verify:features`, `verify:content`, `verify:full` and `verify:netlify`. Full verification covered 22 admin pages and three SQL fixtures.
+- **High impact on affected local stacks.** A restored Docker volume returned Storage error 42P10. The fresh CLI install and the live project's current-object index both use the expected collation. Follow [local troubleshooting](engineering/local-testing.md#storage-after-a-cli-upgrade) before changing any database.
+- **Medium.** Supabase reports disabled leaked-password protection. Enable it when the project plan supports it. Review the advisor's policy performance findings separately. There were no health findings.
+- **Low.** Netlify tooling still pulls deprecated `node-domexception@1.0.0` through `node-fetch` and `fetch-blob`. It uses the native DOMException on Node 22. Recheck the dependency chain when Netlify updates its API client.
 
-### 2026-07-30
+## Before tagging
 
-- `npm audit --omit=dev` reported zero known vulnerabilities after the runtime refresh.
-- `npm run test:run` passed 121 files with 1 skipped; 827 tests passed with 19 skipped.
-- `npm run verify:full` passed from migration replay through the Vercel production bundle.
-- Netlify followed by Vercel in the same worktree passed after provider build outputs were isolated.
-- GitHub deployment parity, Architecture Map Guard, Vercel preview, and Netlify preview checks passed for the runtime refresh.
-- Release cleanup removed redundant tracked inventories, replaced stale API examples with source-oriented guides, and established a documented local quarantine policy.
-
-### 2026-08-04
-
-- Production hosted smoke passed nine checks covering setup lock, locale routing, public pages, admin auth redirect, feeds, sitemap, robots, security headers, and immutable assets.
-- Production content versioning recovered cleanly after migration 008: the test draft now has two versions and matching immutable audit events.
-- Supabase Cron is installed and completing the scheduled-post worker every minute without errors; privileged editorial RPCs remain service-role-only.
-- `npm run test:run` passed 121 files with 1 skipped; 828 tests passed with 19 skipped after adding media-delete regression coverage.
-- `npm run verify:netlify` and the Vercel production build both passed under Node.js 22.22.1.
-- `npm audit --omit=dev` reported zero known vulnerabilities after refreshing patched transitive dependencies.
-- `npm run verify:full` passed from a fresh local database reset through the consolidated baseline and all applicable upgrade migrations through 011, seed/default-content verification, 828 tests, and the Vercel production bundle with Supabase CLI 2.110.0.
-- The Apple Silicon release run started the required local Postgres/Auth/REST/Storage/API services while excluding optional Studio, Mailpit, Edge Runtime, Logflare, and Vector images affected by upstream image entrypoint/architecture errors; those exclusions do not reduce CMS schema or setup coverage.
-- Authenticated production media upload, public render, and deletion all passed after the server-only privileged metadata lookup deployed.
-- `npm run verify:netlify`, architecture-map and release-hygiene checks, the dependency audit, and the nine-route hosted smoke suite all passed immediately before publication.
-
-## Operator Follow-ups
-
-- Supabase currently warns that leaked-password protection is disabled; enable it in Auth settings when the project plan supports it.
-- The 1.6 release accepted the advisor warnings for the two bucket helpers and `current_author_id()`. Upgrading sites should apply [migration 015](database-sql-layout.md#recommended-install-order) to move these helpers out of the public Data API.
-
-## Final Release Sequence
-
-1. Complete G1 and G5.
-2. Record known issues and mitigations.
-3. Bump package metadata to `1.6.0` and promote the changelog entry.
-4. Run:
-   - `npm run ci:check-release-hygiene`
-   - `npm run ci:check-architecture-map`
-   - `npm run verify:full`
-   - `npm run verify:netlify`
-5. Open and merge the release PR.
-6. Tag `v1.6.0`, publish the GitHub release, and verify the production deployment.
-
-## Gate Rules
-
-- Do not mark a gate `PASS` from historical evidence alone.
-- Record only concise evidence needed for the current decision.
-- Keep detailed command output in CI logs or local release scratch artifacts.
-- Never store secrets, production exports, or customer data in release evidence.
-- If a candidate is abandoned, rely on Git history instead of copying this board into another tracked archive.
+1. Complete the [hosted smoke matrix](release-smoke-test.md) on both clean targets, including setup, author permissions, scheduled publishing, media and retained feature data.
+2. Attach the [performance reports](performance-release-checklist.md), hosted checks and any mitigations. Mark every gate PASS with current evidence.
+3. With release approval, promote the changelog and version metadata in a separate PR. Re-run verification and hygiene checks on that commit before tagging and publishing.

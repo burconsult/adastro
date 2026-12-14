@@ -396,29 +396,28 @@ export async function generateEditorialReview(input: {
   }
 
   const parsed = extractJson(response.text) ?? {};
-  const aiWarnings = Array.isArray(parsed.warnings)
-    ? parsed.warnings
-      .map((warning) => {
-        if (!warning || typeof warning !== 'object') return null;
-        const field = sanitizeText((warning as Record<string, unknown>).field, 30).toLowerCase();
-        const message = sanitizeText((warning as Record<string, unknown>).message, 180);
-        if (!message) return null;
-        const normalizedField = (
-          field === 'title'
-          || field === 'excerpt'
-          || field === 'content'
-          || field === 'seo'
-          || field === 'featuredimage'
-          || field === 'categories'
-          || field === 'tags'
-        )
-          ? (field === 'featuredimage' ? 'featuredImage' : field) as EditorialWarning['field']
-          : 'general';
-        return { field: normalizedField, message };
-      })
-      .filter((warning): warning is EditorialWarning => Boolean(warning))
-      .slice(0, 5)
-    : [];
+  const warnings: unknown[] = Array.isArray(parsed.warnings) ? parsed.warnings : [];
+  const aiWarnings = warnings
+    .map((warning): EditorialWarning | null => {
+      if (!warning || typeof warning !== 'object') return null;
+      const field = sanitizeText('field' in warning ? warning.field : undefined, 30).toLowerCase();
+      const message = sanitizeText('message' in warning ? warning.message : undefined, 180);
+      if (!message) return null;
+      const normalizedField = (
+        field === 'title'
+        || field === 'excerpt'
+        || field === 'content'
+        || field === 'seo'
+        || field === 'featuredimage'
+        || field === 'categories'
+        || field === 'tags'
+      )
+        ? (field === 'featuredimage' ? 'featuredImage' : field)
+        : 'general';
+      return { field: normalizedField, message };
+    })
+    .filter((warning) => warning !== null)
+    .slice(0, 5);
 
   return {
     locale,

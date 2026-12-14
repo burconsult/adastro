@@ -183,8 +183,8 @@ export function DialogFooter({ children, className }: { children: ReactNode; cla
   return <div className={cn('mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end', className)}>{children}</div>;
 }
 
-export function DialogTitle({ children, className }: { children: ReactNode; className?: string }) {
-  return <h3 className={cn('text-lg font-semibold leading-none tracking-tight', className)}>{children}</h3>;
+export function DialogTitle({ children, className, ...rest }: HTMLAttributes<HTMLHeadingElement>) {
+  return <h3 {...rest} className={cn('text-lg font-semibold leading-none tracking-tight', className)}>{children}</h3>;
 }
 
 export function DialogDescription({ children, className }: { children: ReactNode; className?: string }) {

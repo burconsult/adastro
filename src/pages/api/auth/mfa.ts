@@ -39,8 +39,8 @@ const normalizeMfaError = (error: unknown): { message: string; status: number; c
     };
   }
 
-  if (error instanceof Error && typeof (error as { status?: unknown }).status === 'number') {
-    const status = Number((error as { status: number }).status);
+  if (error instanceof Error && 'status' in error && typeof error.status === 'number') {
+    const status = error.status;
     return {
       message: error.message,
       status,

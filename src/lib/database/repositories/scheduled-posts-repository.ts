@@ -91,11 +91,7 @@ export class ScheduledPostsRepository extends BaseRepository<ScheduledPost, Crea
           .limit(1)
           .single();
         
-        if (result.data) {
-          result.data = this.mapFromDatabase(result.data);
-        }
-        
-        return result;
+        return { data: result.data ? this.mapFromDatabase(result.data) : null, error: result.error };
       },
       'findByPostId scheduled_posts'
     );
@@ -110,11 +106,7 @@ export class ScheduledPostsRepository extends BaseRepository<ScheduledPost, Crea
           .eq('status', status)
           .order('scheduled_for', { ascending: true });
         
-        if (result.data) {
-          result.data = result.data.map(row => this.mapFromDatabase(row));
-        }
-        
-        return result;
+        return { data: result.data?.map(row => this.mapFromDatabase(row)) ?? null, error: result.error };
       },
       'findByStatus scheduled_posts'
     );
@@ -132,11 +124,7 @@ export class ScheduledPostsRepository extends BaseRepository<ScheduledPost, Crea
           .lte('scheduled_for', now.toISOString())
           .order('scheduled_for', { ascending: true });
         
-        if (result.data) {
-          result.data = result.data.map(row => this.mapFromDatabase(row));
-        }
-        
-        return result;
+        return { data: result.data?.map(row => this.mapFromDatabase(row)) ?? null, error: result.error };
       },
       'findDueForPublication scheduled_posts'
     );
@@ -155,11 +143,7 @@ export class ScheduledPostsRepository extends BaseRepository<ScheduledPost, Crea
           .order('scheduled_for', { ascending: true })
           .limit(limit);
         
-        if (result.data) {
-          result.data = result.data.map(row => this.mapFromDatabase(row));
-        }
-        
-        return result;
+        return { data: result.data?.map(row => this.mapFromDatabase(row)) ?? null, error: result.error };
       },
       'findUpcoming scheduled_posts'
     );
@@ -212,45 +196,19 @@ export class ScheduledPostsRepository extends BaseRepository<ScheduledPost, Crea
     failed: number;
     cancelled: number;
   }> {
-    const result = await this.db.executeQuery(
-      async (client) => {
-        return client
-          .from('scheduled_posts')
-          .select('status, count(*)', { count: 'exact' })
-          .group('status');
-      },
-      'getScheduleStats scheduled_posts'
+    const counts = await this.countGroups(
+      'getScheduleStats scheduled_posts',
+      (client, options) => client.from('scheduled_posts').select('status', options),
+      row => row.status
     );
 
-    const stats = {
-      pending: 0,
-      processing: 0,
-      published: 0,
-      failed: 0,
-      cancelled: 0
+    return {
+      pending: counts.get('pending') ?? 0,
+      processing: counts.get('processing') ?? 0,
+      published: counts.get('published') ?? 0,
+      failed: counts.get('failed') ?? 0,
+      cancelled: counts.get('cancelled') ?? 0
     };
-
-    result.forEach((row: any) => {
-      switch (row.status) {
-        case 'pending':
-          stats.pending = row.count;
-          break;
-        case 'processing':
-          stats.processing = row.count;
-          break;
-        case 'published':
-          stats.published = row.count;
-          break;
-        case 'failed':
-          stats.failed = row.count;
-          break;
-        case 'cancelled':
-          stats.cancelled = row.count;
-          break;
-      }
-    });
-
-    return stats;
   }
 
   async getUpcomingSchedule(days = 7): Promise<ScheduledPost[]> {
@@ -268,11 +226,7 @@ export class ScheduledPostsRepository extends BaseRepository<ScheduledPost, Crea
           .lte('scheduled_for', endDate.toISOString())
           .order('scheduled_for', { ascending: true });
         
-        if (result.data) {
-          result.data = result.data.map(row => this.mapFromDatabase(row));
-        }
-        
-        return result;
+        return { data: result.data?.map(row => this.mapFromDatabase(row)) ?? null, error: result.error };
       },
       'getUpcomingSchedule scheduled_posts'
     );
@@ -307,17 +261,16 @@ export class ScheduledPostsRepository extends BaseRepository<ScheduledPost, Crea
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - retentionDays);
 
-    const result = await this.db.executeQuery(
+    return this.db.executeQuery<number>(
       async (client) => {
-        return client
+        const { count, error } = await client
           .from('scheduled_posts')
-          .delete()
+          .delete({ count: 'exact' })
           .in('status', ['published', 'failed', 'cancelled'])
           .lt('created_at', cutoffDate.toISOString());
+        return { data: count, error };
       },
       'cleanupOldSchedules scheduled_posts'
     );
-
-    return result.count || 0;
   }
 }

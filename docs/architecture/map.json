@@ -233,6 +233,7 @@
     ]
   },
   "gates": {
+    "typecheckCommand": "npm run typecheck",
     "setupGateKey": "setup.completed",
     "setupReentryKey": "setup.allowReentry",
     "setupMiddleware": "src/middleware.ts",

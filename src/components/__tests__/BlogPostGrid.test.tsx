@@ -13,7 +13,9 @@ const mockPosts: BlogPost[] = [
     author: {
       id: '1',
       name: 'John Doe',
-      email: 'john@example.com'
+      email: 'john@example.com',
+      createdAt: new Date('2024-01-01'),
+      updatedAt: new Date('2024-01-01')
     },
     publishedAt: new Date('2024-01-15'),
     createdAt: new Date('2024-01-15'),
@@ -32,7 +34,9 @@ const mockPosts: BlogPost[] = [
     author: {
       id: '2',
       name: 'Jane Smith',
-      email: 'jane@example.com'
+      email: 'jane@example.com',
+      createdAt: new Date('2024-01-01'),
+      updatedAt: new Date('2024-01-01')
     },
     publishedAt: new Date('2024-01-16'),
     createdAt: new Date('2024-01-16'),

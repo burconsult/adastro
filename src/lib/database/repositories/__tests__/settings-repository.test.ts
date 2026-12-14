@@ -4,12 +4,12 @@ import { DatabaseError } from '../../connection.js';
 
 // Mock the database connection
 vi.mock('../../connection.js', () => ({
-  DatabaseConnection: vi.fn().mockImplementation(() => ({
-    getClient: vi.fn(),
-    executeQuery: vi.fn(),
-    executeOptionalQuery: vi.fn(),
-    executeArrayQuery: vi.fn()
-  })),
+  DatabaseConnection: class {
+    getClient = vi.fn();
+    executeQuery = vi.fn();
+    executeOptionalQuery = vi.fn();
+    executeArrayQuery = vi.fn();
+  },
   DatabaseError: class extends Error {
     constructor(message: string) {
       super(message);

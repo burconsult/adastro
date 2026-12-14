@@ -135,7 +135,7 @@ export default function FeatureSettingsPanelHost({ featureId }: FeatureSettingsP
             <label className="mb-1 block text-sm font-medium text-foreground">{label}</label>
             <input
               type="number"
-              value={currentValue ?? ''}
+              value={typeof currentValue === 'number' || typeof currentValue === 'string' ? currentValue : ''}
               onChange={(event) => {
                 const raw = event.target.value;
                 const parsed = Number(raw);

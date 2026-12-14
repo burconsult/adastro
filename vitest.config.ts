@@ -4,6 +4,7 @@ import { resolve } from 'path';
 export default defineConfig({
   test: {
     environment: 'jsdom',
+    environmentOptions: { jsdom: { url: 'http://127.0.0.1:4321/' } },
     globals: true,
     setupFiles: ['./src/test-setup.ts'],
     exclude: [
@@ -20,7 +21,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      '@': resolve(__dirname, './src'),
+      '@': resolve(import.meta.dirname, './src'),
     },
   },
 });

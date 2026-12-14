@@ -5,6 +5,8 @@ import {
   tagSchema,
   mediaAssetSchema,
   blogPostSchema,
+  pageSectionSchema,
+  pageSchema,
   seoMetadataSchema,
   createAuthorSchema,
   updateAuthorSchema,
@@ -17,6 +19,15 @@ import {
 } from '../schemas';
 
 describe('Base Validation Schemas', () => {
+  it('accepts nested fields in post and page records while rejecting arrays', () => {
+    const fields = { hero: { title: 'Welcome', enabled: true }, tags: ['news'], count: 0 };
+    const records = [blogPostSchema.shape.customFields, pageSectionSchema.shape.content, pageSchema.shape.contentBlocks];
+    for (const schema of records) {
+      expect(schema.parse(fields)).toEqual(fields);
+      expect(schema.safeParse([]).success).toBe(false);
+    }
+  });
+
   describe('uuidSchema', () => {
     it('should validate valid UUIDs', () => {
       const validUuid = '123e4567-e89b-12d3-a456-426614174000';

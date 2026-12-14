@@ -77,7 +77,9 @@ export function ensureSupabaseRunning() {
   }
 }
 
+/** @param {string} output */
 export function parseSupabaseStatusEnv(output) {
+  /** @type {Record<string, string>} */
   const env = {};
   for (const line of output.split(/\r?\n/)) {
     const trimmed = line.trim();
@@ -105,7 +107,9 @@ export function readSupabaseStatusEnv() {
   return parseSupabaseStatusEnv(output);
 }
 
+/** @param {string} configText */
 export function parseLocalSupabaseConfig(configText) {
+  /** @type {{ projectId?: string, ports: Record<string, number> }} */
   const config = {
     ports: {}
   };

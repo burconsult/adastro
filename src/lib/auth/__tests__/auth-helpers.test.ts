@@ -1,3 +1,4 @@
+import { AuthError, AuthSessionMissingError, type Session } from '@supabase/supabase-js';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { AuthService, authService } from '../auth-helpers.js';
 import { ValidationError, DatabaseError } from '../../database/connection.js';
@@ -65,10 +66,9 @@ describe('AuthService', () => {
     it('should sign up user successfully', async () => {
       const mockUser = {
         id: '123',
+        aud: 'authenticated',
         email: 'test@example.com',
-        email_confirmed_at: null,
         created_at: '2023-01-01T00:00:00Z',
-        last_sign_in_at: null,
         user_metadata: { name: 'Test User' },
         app_metadata: {},
       };
@@ -106,7 +106,7 @@ describe('AuthService', () => {
       const { supabase } = await import('../../supabase.js');
       vi.mocked(supabase.auth.signUp).mockResolvedValue({
         data: { user: null, session: null },
-        error: { message: 'User already registered' },
+        error: new AuthError('User already registered'),
       });
 
       await expect(
@@ -122,6 +122,7 @@ describe('AuthService', () => {
     it('should sign in user successfully', async () => {
       const mockUser = {
         id: '123',
+        aud: 'authenticated',
         email: 'test@example.com',
         email_confirmed_at: '2023-01-01T00:00:00Z',
         created_at: '2023-01-01T00:00:00Z',
@@ -130,7 +131,7 @@ describe('AuthService', () => {
         app_metadata: {},
       };
 
-      const mockSession = {
+      const mockSession: Session = {
         access_token: 'token',
         refresh_token: 'refresh',
         expires_in: 3600,
@@ -162,7 +163,7 @@ describe('AuthService', () => {
       const { supabase } = await import('../../supabase.js');
       vi.mocked(supabase.auth.signInWithPassword).mockResolvedValue({
         data: { user: null, session: null },
-        error: { message: 'Invalid login credentials' },
+        error: new AuthError('Invalid login credentials'),
       });
 
       await expect(
@@ -194,7 +195,7 @@ describe('AuthService', () => {
       const { supabaseAdmin } = await import('../../supabase.js');
       vi.mocked(supabaseAdmin.auth.admin.signOut).mockResolvedValue({
         data: null,
-        error: { message: 'Sign out failed' },
+        error: new AuthError('Sign out failed'),
       });
 
       await expect(
@@ -209,6 +210,7 @@ describe('AuthService', () => {
     it('should get current user successfully', async () => {
       const mockUser = {
         id: '123',
+        aud: 'authenticated',
         email: 'test@example.com',
         email_confirmed_at: '2023-01-01T00:00:00Z',
         created_at: '2023-01-01T00:00:00Z',
@@ -243,11 +245,21 @@ describe('AuthService', () => {
       expect((await service.getCurrentUser())?.role).toBe('reader');
     });
 
+    it('propagates failures other than a missing session', async () => {
+      const { supabase } = await import('../../supabase.js');
+      vi.mocked(supabase.auth.getUser).mockResolvedValue({
+        data: { user: null },
+        error: new AuthError('Unable to verify user', 503)
+      });
+
+      await expect(service.getCurrentUser()).rejects.toThrow(DatabaseError);
+    });
+
     it('should return null when no user is authenticated', async () => {
       const { supabase } = await import('../../supabase.js');
       vi.mocked(supabase.auth.getUser).mockResolvedValue({
         data: { user: null },
-        error: null,
+        error: new AuthSessionMissingError(),
       });
 
       const user = await service.getCurrentUser();
@@ -257,13 +269,14 @@ describe('AuthService', () => {
 
   describe('getCurrentSession', () => {
     it('should get current session successfully', async () => {
-      const mockSession = {
+      const mockSession: Session = {
         access_token: 'token',
         refresh_token: 'refresh',
         expires_in: 3600,
         token_type: 'bearer',
         user: {
           id: '123',
+          aud: 'authenticated',
           email: 'test@example.com',
           email_confirmed_at: '2023-01-01T00:00:00Z',
           created_at: '2023-01-01T00:00:00Z',
@@ -300,6 +313,7 @@ describe('AuthService', () => {
     it('should request password reset successfully', async () => {
       const { supabase } = await import('../../supabase.js');
       vi.mocked(supabase.auth.resetPasswordForEmail).mockResolvedValue({
+        data: {},
         error: null,
       });
 
@@ -323,6 +337,7 @@ describe('AuthService', () => {
     it('should update password successfully', async () => {
       const mockUser = {
         id: '123',
+        aud: 'authenticated',
         email: 'test@example.com',
         email_confirmed_at: '2023-01-01T00:00:00Z',
         created_at: '2023-01-01T00:00:00Z',
@@ -349,13 +364,14 @@ describe('AuthService', () => {
 
   describe('isAuthenticated', () => {
     it('should return true when user is authenticated', async () => {
-      const mockSession = {
+      const mockSession: Session = {
         access_token: 'token',
         refresh_token: 'refresh',
         expires_in: 3600,
         token_type: 'bearer',
         user: {
           id: '123',
+          aud: 'authenticated',
           email: 'test@example.com',
           email_confirmed_at: '2023-01-01T00:00:00Z',
           created_at: '2023-01-01T00:00:00Z',
@@ -391,6 +407,7 @@ describe('AuthService', () => {
     it('should return true for admin user', async () => {
       const mockUser = {
         id: '123',
+        aud: 'authenticated',
         email: 'admin@example.com',
         email_confirmed_at: '2023-01-01T00:00:00Z',
         created_at: '2023-01-01T00:00:00Z',
@@ -412,6 +429,7 @@ describe('AuthService', () => {
     it('should return false for non-admin user', async () => {
       const mockUser = {
         id: '123',
+        aud: 'authenticated',
         email: 'user@example.com',
         email_confirmed_at: '2023-01-01T00:00:00Z',
         created_at: '2023-01-01T00:00:00Z',

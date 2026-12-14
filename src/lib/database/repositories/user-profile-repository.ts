@@ -75,11 +75,7 @@ export class UserProfileRepository extends BaseRepository<UserProfile, CreateUse
           .eq('auth_user_id', authUserId)
           .single();
 
-        if (result.data) {
-          result.data = this.mapFromDatabase(result.data);
-        }
-
-        return result;
+        return { data: result.data ? this.mapFromDatabase(result.data) : null, error: result.error };
       },
       'findByAuthUserId user_profiles'
     );

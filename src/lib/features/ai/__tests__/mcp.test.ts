@@ -13,10 +13,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/database/repositories/post-repository', () => ({
-  PostRepository: vi.fn(() => ({
-    findByIdWithRelations: mocks.findByIdWithRelations,
-    update: mocks.updatePost
-  }))
+  PostRepository: class {
+    findByIdWithRelations = mocks.findByIdWithRelations;
+    update = mocks.updatePost;
+  }
 }));
 
 vi.mock('@/lib/services/media-manager', () => ({
@@ -27,6 +27,10 @@ vi.mock('@/lib/services/media-manager', () => ({
 
 vi.mock('../lib/image.js', () => ({
   generateImage: mocks.generateImage
+}));
+
+vi.mock('../lib/narration.js', () => ({
+  buildNarrationText: async () => ({ text: 'Post content', locale: 'en' })
 }));
 
 vi.mock('../lib/audio.js', () => ({
@@ -130,10 +134,27 @@ describe('AI feature MCP tools', () => {
     expect(mocks.generateAudio).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { attachAsAudio: undefined, expected: true },
+    { attachAsAudio: false, expected: false }
+  ])('reports audio attachment when attachAsAudio is $attachAsAudio', async ({ attachAsAudio, expected }) => {
+    const tool = await getTool('ai_post_audio_generate');
+    const result = await tool.handler({ postId: POST_ID, attachAsAudio });
+
+    expect(result).toMatchObject({ postId: POST_ID, attachedAsAudio: expected, media: { id: 'asset-1' } });
+    if (expected) {
+      expect(mocks.updatePost).toHaveBeenCalledWith(POST_ID, { audioAssetId: 'asset-1' });
+    } else {
+      expect(mocks.updatePost).not.toHaveBeenCalled();
+    }
+    expect(mocks.recordUsageEvent).toHaveBeenCalledOnce();
+  });
+
   it('records successful image generation after caps pass', async () => {
     const tool = await getTool('ai_post_image_generate');
 
-    const result = await tool.handler({ postId: POST_ID, attachAsFeatured: true });
+    const result = await tool.handler({ postId: POST_ID, attachAsFeatured: true, size: '1536x1024' });
+    expect(mocks.generateImage).toHaveBeenCalledWith(expect.objectContaining({ size: '1792x1024' }));
     expect(result).toMatchObject({
       postId: POST_ID,
       attachedAsFeatured: true,

@@ -1,19 +1,6 @@
 import '@testing-library/jest-dom';
 import { vi } from 'vitest';
 
-// Mock window.location (browser-like test environments only)
-if (typeof window !== 'undefined') {
-  Object.defineProperty(window, 'location', {
-    value: {
-      href: 'http://127.0.0.1:4321',
-      pathname: '/',
-      search: '',
-      hash: '',
-    },
-    writable: true,
-  });
-}
-
 // Mock alert
 global.alert = vi.fn();
 

@@ -10,9 +10,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/services/settings-service', () => ({
-  SettingsService: vi.fn().mockImplementation(() => ({
-    getSettings: mocks.getSettings
-  }))
+  SettingsService: vi.fn(class {
+    getSettings = mocks.getSettings;
+  })
 }));
 
 vi.mock('@/lib/security/rate-limit', () => ({

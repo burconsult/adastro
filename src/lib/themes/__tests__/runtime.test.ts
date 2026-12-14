@@ -74,14 +74,8 @@ describe('theme runtime', () => {
       value: createMatchMedia(true)
     });
 
-    let emittedEvent: CustomEvent | null = null;
-    window.addEventListener(
-      THEME_MODE_EVENT,
-      (event) => {
-        emittedEvent = event as CustomEvent;
-      },
-      { once: true }
-    );
+    const listener = vi.fn();
+    window.addEventListener(THEME_MODE_EVENT, listener, { once: true });
 
     expect(resolveThemeMode('system')).toBe('dark');
 
@@ -91,9 +85,9 @@ describe('theme runtime', () => {
     expect(document.documentElement.dataset.themeMode).toBe('system');
     expect(document.documentElement.style.colorScheme).toBe('dark');
     expect(localStorage.getItem(THEME_MODE_STORAGE_KEY)).toBe('system');
-    expect(emittedEvent?.detail).toEqual({
+    expect(listener).toHaveBeenCalledWith(expect.objectContaining({ detail: {
       mode: 'system',
       resolvedMode: 'dark'
-    });
+    } }));
   });
 });

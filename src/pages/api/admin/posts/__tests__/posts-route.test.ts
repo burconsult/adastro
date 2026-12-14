@@ -11,10 +11,10 @@ vi.mock('@/lib/auth/auth-helpers', () => ({
 }));
 
 vi.mock('@/lib/database/repositories/post-repository', () => ({
-  PostRepository: vi.fn().mockImplementation(() => ({
-    create: mocks.create,
-    findWithFilters: mocks.findWithFilters
-  }))
+  PostRepository: vi.fn(class {
+    create = mocks.create;
+    findWithFilters = mocks.findWithFilters;
+  })
 }));
 
 import { ValidationError } from '@/lib/database/connection';

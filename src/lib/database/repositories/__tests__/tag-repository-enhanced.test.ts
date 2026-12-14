@@ -4,11 +4,11 @@ import { ValidationError } from '../../connection';
 
 // Mock the database connection
 vi.mock('../../connection', () => ({
-  DatabaseConnection: vi.fn().mockImplementation(() => ({
-    executeQuery: vi.fn(),
-    executeArrayQuery: vi.fn(),
-    executeOptionalQuery: vi.fn(),
-  })),
+  DatabaseConnection: class {
+    executeQuery = vi.fn();
+    executeArrayQuery = vi.fn();
+    executeOptionalQuery = vi.fn();
+  },
   ValidationError: class extends Error {
     constructor(message: string) {
       super(message);
@@ -77,69 +77,27 @@ describe('TagRepository Enhanced Features', () => {
 
   describe('getTagStats', () => {
     it('should return comprehensive tag statistics', async () => {
-      const mockTotalResult = { count: 5 };
       const mockStatsData = [
-        {
-          id: '1',
-          name: 'JavaScript',
-          slug: 'javascript',
-          created_at: '2023-01-01T00:00:00Z',
-          post_tags: [{ id: '1' }, { id: '2' }, { id: '3' }]
-        },
-        {
-          id: '2',
-          name: 'React',
-          slug: 'react',
-          created_at: '2023-01-01T00:00:00Z',
-          post_tags: [{ id: '4' }]
-        },
-        {
-          id: '3',
-          name: 'Unused',
-          slug: 'unused',
-          created_at: '2023-01-01T00:00:00Z',
-          post_tags: []
-        }
+        { id: '1', name: 'JavaScript', slug: 'javascript', created_at: '2023-01-01T00:00:00Z', post_tags: [{ count: 3 }] },
+        { id: '2', name: 'React', slug: 'react', created_at: '2023-01-01T00:00:00Z', post_tags: [{ count: 1 }] },
+        { id: '3', name: 'Unused', slug: 'unused', created_at: '2023-01-01T00:00:00Z', post_tags: [{ count: 0 }] }
       ];
-
-      mockDb.executeQuery.mockImplementation(async (callback) => {
-        const mockClient = {
-          from: vi.fn().mockReturnThis(),
-          select: vi.fn().mockReturnThis(),
-          order: vi.fn().mockReturnThis()
-        };
-
-        // First call for total count
-        mockClient.select.mockReturnValueOnce({
-          ...mockClient,
-          count: 'exact',
-          head: true
-        });
-
-        const result = await callback(mockClient);
-        
-        return {
-          data: {
-            totalTags: 5,
-            usedTags: 2,
-            unusedTags: 3,
-            averagePostsPerTag: 2,
-            mostUsedTag: {
-              id: '1',
-              name: 'JavaScript',
-              slug: 'javascript',
-              postCount: 3
-            }
-          }
-        };
-      });
+      const mockClient = {
+        from: vi.fn().mockReturnThis(),
+        select: vi.fn().mockReturnThis(),
+        order: vi.fn().mockReturnThis(),
+        range: vi.fn().mockResolvedValue({ data: mockStatsData, count: mockStatsData.length, error: null })
+      };
+      mockDb.executeQuery.mockImplementation(async (
+        callback: (client: typeof mockClient) => Promise<{ data: unknown }>
+      ) => (await callback(mockClient)).data);
 
       const result = await tagRepo.getTagStats();
 
-      expect(result.data).toMatchObject({
-        totalTags: 5,
+      expect(result).toMatchObject({
+        totalTags: 3,
         usedTags: 2,
-        unusedTags: 3,
+        unusedTags: 1,
         averagePostsPerTag: 2,
         mostUsedTag: expect.objectContaining({
           name: 'JavaScript',
@@ -270,36 +228,20 @@ describe('TagRepository Enhanced Features', () => {
 
   describe('findUnused', () => {
     it('should return tags with no posts', async () => {
-      const mockData = [
-        {
-          id: '1',
-          name: 'Used Tag',
-          slug: 'used-tag',
-          created_at: '2023-01-01T00:00:00Z',
-          post_tags: [{ id: '1' }]
-        },
-        {
-          id: '2',
-          name: 'Unused Tag',
-          slug: 'unused-tag',
-          created_at: '2023-01-01T00:00:00Z',
-          post_tags: []
-        }
-      ];
+      const rows = [{ id: '2', name: 'Unused Tag', slug: 'unused-tag', created_at: '2023-01-01T00:00:00Z' }];
+      const mockClient = {
+        from: vi.fn().mockReturnThis(),
+        select: vi.fn().mockReturnThis(),
+        is: vi.fn().mockReturnThis(),
+        order: vi.fn().mockReturnThis(),
+        range: vi.fn().mockResolvedValue({ data: rows, error: null })
+      };
+      mockDb.executeArrayQuery.mockImplementation(async (
+        callback: (client: typeof mockClient) => Promise<{ data: unknown }>
+      ) => (await callback(mockClient)).data);
 
-      mockDb.executeArrayQuery.mockResolvedValue(mockData);
-
-      const result = await tagRepo.findUnused(10, 0);
-
-      expect(result).toHaveLength(2);
-      expect(result[0]).toMatchObject({
-        id: '1',
-        name: 'Used Tag'
-      });
-      expect(result[1]).toMatchObject({
-        id: '2',
-        name: 'Unused Tag'
-      });
+      expect(await tagRepo.findUnused(10, 0)).toMatchObject([{ id: '2', name: 'Unused Tag', postCount: 0 }]);
+      expect(mockClient.is).toHaveBeenCalledWith('post_tags', null);
     });
   });
 

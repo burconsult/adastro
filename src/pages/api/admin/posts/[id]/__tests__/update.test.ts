@@ -12,7 +12,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/auth/auth-helpers', () => ({ requireAuthor: mocks.requireAuthor }));
 vi.mock('@/lib/audit', () => ({ recordAuditEvent: mocks.recordAuditEvent }));
 vi.mock('@/lib/database/repositories/post-repository', () => ({
-  PostRepository: vi.fn(() => ({ findById: mocks.findById, update: mocks.update }))
+  PostRepository: vi.fn(class {
+    findById = mocks.findById;
+    update = mocks.update;
+  })
 }));
 
 const save = (payload: Record<string, unknown>) => PUT({

@@ -13,6 +13,12 @@ import { generateImage } from './lib/image.js';
 import { generateAudio } from './lib/audio.js';
 import { generateMediaAltText, inferAltTextFromPrompt } from './lib/alt.js';
 import { generateDraftSuggestions, generateEditorialReview } from './lib/editorial.js';
+import {
+  ALLOWED_ASPECT_RATIOS,
+  ALLOWED_IMAGE_RESOLUTIONS,
+  ALLOWED_IMAGE_SIZES_WITH_LEGACY,
+  normalizeImageOptions
+} from './lib/config.js';
 import { aiConfigService } from './lib/config-service.js';
 import { AI_MODEL_REGISTRY } from './lib/model-registry.js';
 import {
@@ -37,10 +43,6 @@ const json = (payload: unknown, status = 200) => new Response(JSON.stringify(pay
 
 const methodNotAllowed = () => json({ error: 'Method not allowed' }, 405);
 
-const ALLOWED_IMAGE_SIZES = ['1024x1024', '1792x1024', '1024x1792'] as const;
-const ALLOWED_IMAGE_SIZES_WITH_LEGACY = [...ALLOWED_IMAGE_SIZES, '1536x1024', '1024x1536'] as const;
-const ALLOWED_ASPECT_RATIOS = ['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'] as const;
-const ALLOWED_IMAGE_RESOLUTIONS = ['1K', '2K', '4K'] as const;
 const AI_PROVIDER_IDS = ['gateway', 'openai', 'gemini', 'anthropic', 'elevenlabs'] as const;
 const authorRepo = new AuthorRepository(true);
 const mediaRepo = new MediaRepository(true);
@@ -150,12 +152,6 @@ const buildImagePrompt = (title: string, excerpt: string, tags: string[], style?
     .join('\n');
 };
 
-const normalizeOpenAiSize = (value: string | undefined) => {
-  if (value === '1536x1024') return '1792x1024';
-  if (value === '1024x1536') return '1024x1792';
-  return value;
-};
-
 const applyAiRateLimit = (
   request: Request,
   scope: string,
@@ -177,11 +173,14 @@ const applyAiRateLimit = (
   });
 };
 
-const parsePayload = async <T extends z.ZodTypeAny>(request: Request, schema: T) => {
+const parsePayload = async <T extends z.ZodTypeAny>(
+  request: Request,
+  schema: T
+): Promise<{ data: z.infer<T> } | { response: Response }> => {
   const payload = await request.json().catch(() => ({}));
   const parsed = schema.safeParse(payload);
   if (parsed.success) {
-    return { data: parsed.data as z.infer<T> };
+    return { data: parsed.data };
   }
 
   const issue = parsed.error.issues[0];
@@ -524,20 +523,13 @@ const imageHandler: FeatureApiHandler = async ({ request }) => {
     );
 
     const prompt = payload.prompt || buildImagePrompt(payload.title || 'Untitled', payload.excerpt, payload.tags, payload.style);
-    const normalizedSizeCandidate = normalizeOpenAiSize(payload.size || config.capabilities.image.defaultSize);
-    const normalizedSize = ALLOWED_IMAGE_SIZES.includes((normalizedSizeCandidate || '') as typeof ALLOWED_IMAGE_SIZES[number])
-      ? normalizedSizeCandidate
-      : '1024x1024';
-    const normalizedAspectRatio = payload.aspectRatio || config.capabilities.image.defaultAspectRatio;
-    const normalizedResolution = payload.resolution || config.capabilities.image.defaultResolution;
+    const imageOptions = normalizeImageOptions(payload, config.capabilities.image);
 
     const image = await generateImage({
       prompt,
       provider: selection.provider,
       model: selection.model,
-      size: normalizedSize,
-      aspectRatio: normalizedAspectRatio as any,
-      resolution: normalizedResolution as any
+      ...imageOptions
     });
 
     const baseName = (payload.title || prompt).slice(0, 80).replace(/[^a-z0-9]+/gi, '-').toLowerCase();
@@ -563,11 +555,7 @@ const imageHandler: FeatureApiHandler = async ({ request }) => {
       model: image.model,
       authUserId: user.id,
       authorId: user.authorId,
-      metadata: {
-        size: normalizedSize,
-        aspectRatio: normalizedAspectRatio,
-        resolution: normalizedResolution
-      }
+      metadata: imageOptions
     });
 
     return json({

@@ -62,10 +62,10 @@ export function Collapsible({ children, open, defaultOpen, onOpenChange }: Colla
 
 export interface CollapsibleTriggerProps {
   asChild?: boolean;
-  children: React.ReactElement;
+  children: React.ReactElement<{ onClick?: React.MouseEventHandler }>;
 }
 
-export function CollapsibleTrigger({ asChild, children }: CollapsibleTriggerProps) {
+export function CollapsibleTrigger({ children }: CollapsibleTriggerProps) {
   const { open, setOpen } = useCollapsibleContext('CollapsibleTrigger');
   const child = React.Children.only(children);
 
@@ -75,10 +75,6 @@ export function CollapsibleTrigger({ asChild, children }: CollapsibleTriggerProp
       setOpen(!open);
     }
   };
-
-  if (asChild) {
-    return React.cloneElement(child, { onClick: handleClick });
-  }
 
   return React.cloneElement(child, { onClick: handleClick });
 }

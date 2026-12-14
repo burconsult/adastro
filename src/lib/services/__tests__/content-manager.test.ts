@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi, afterEach, type Mocked } from 'vitest';
 import { ContentManager } from '../content-manager.js';
 import { PostRepository } from '../../database/repositories/post-repository.js';
 import { CategoryRepository } from '../../database/repositories/category-repository.js';
@@ -13,9 +13,9 @@ vi.mock('../../database/repositories/tag-repository.js');
 
 describe('ContentManager', () => {
   let contentManager: ContentManager;
-  let mockPostRepo: vi.Mocked<PostRepository>;
-  let mockCategoryRepo: vi.Mocked<CategoryRepository>;
-  let mockTagRepo: vi.Mocked<TagRepository>;
+  let mockPostRepo: Mocked<PostRepository>;
+  let mockCategoryRepo: Mocked<CategoryRepository>;
+  let mockTagRepo: Mocked<TagRepository>;
 
   // Mock data
   const mockAuthor = {
@@ -57,59 +57,10 @@ describe('ContentManager', () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-    // Create mocked instances
-    mockPostRepo = {
-      create: vi.fn(),
-      update: vi.fn(),
-      delete: vi.fn(),
-      findById: vi.fn(),
-      findByIdWithRelations: vi.fn(),
-      findBySlug: vi.fn(),
-      findBySlugOrThrow: vi.fn(),
-      findWithFilters: vi.fn(),
-      processScheduledPosts: vi.fn(),
-      countByStatus: vi.fn(),
-      count: vi.fn(),
-    } as any;
-
-    mockCategoryRepo = {
-      create: vi.fn(),
-      update: vi.fn(),
-      delete: vi.fn(),
-      findById: vi.fn(),
-      findByIdOrThrow: vi.fn(),
-      findBySlug: vi.fn(),
-      findBySlugOrThrow: vi.fn(),
-      findAll: vi.fn(),
-      findRootCategories: vi.fn(),
-      findChildren: vi.fn(),
-      search: vi.fn(),
-      getCategoryHierarchy: vi.fn(),
-      count: vi.fn(),
-    } as any;
-
-    mockTagRepo = {
-      create: vi.fn(),
-      update: vi.fn(),
-      delete: vi.fn(),
-      findById: vi.fn(),
-      findByIdOrThrow: vi.fn(),
-      findBySlug: vi.fn(),
-      findBySlugOrThrow: vi.fn(),
-      findAll: vi.fn(),
-      search: vi.fn(),
-      findMostUsed: vi.fn(),
-      createFromName: vi.fn(),
-      findOrCreateByNames: vi.fn(),
-      count: vi.fn(),
-    } as any;
-
-    // Mock the constructors
-    vi.mocked(PostRepository).mockImplementation(() => mockPostRepo);
-    vi.mocked(CategoryRepository).mockImplementation(() => mockCategoryRepo);
-    vi.mocked(TagRepository).mockImplementation(() => mockTagRepo);
-
     contentManager = new ContentManager();
+    mockPostRepo = vi.mocked(vi.mocked(PostRepository).mock.instances[0]);
+    mockCategoryRepo = vi.mocked(vi.mocked(CategoryRepository).mock.instances[0]);
+    mockTagRepo = vi.mocked(vi.mocked(TagRepository).mock.instances[0]);
   });
 
   afterEach(() => {

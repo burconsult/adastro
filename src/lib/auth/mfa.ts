@@ -1,3 +1,4 @@
+import type { User } from '@supabase/supabase-js';
 import { SettingsService } from '@/lib/services/settings-service.js';
 import { getAccessTokenFromRequest } from '@/lib/auth/cookies.js';
 import { supabaseAdmin } from '@/lib/supabase.js';
@@ -65,7 +66,9 @@ export class MfaRequiredError extends MfaError {
   }
 }
 
-const normalizeFactor = (factor: any): MfaFactor | null => {
+const normalizeFactor = (input: unknown): MfaFactor | null => {
+  if (!input || typeof input !== 'object') return null;
+  const factor = input as Record<string, unknown>;
   const id = typeof factor?.id === 'string' ? factor.id : '';
   if (!id) return null;
 
@@ -113,7 +116,7 @@ const normalizeAuthenticationMethods = (value: unknown): string[] => {
     .filter((entry) => entry.length > 0);
 };
 
-const toMfaStatus = (accessToken: string, user: any, enabledInApp: boolean): MfaStatus => {
+const toMfaStatus = (accessToken: string, user: Pick<User, 'factors'>, enabledInApp: boolean): MfaStatus => {
   const factors = Array.isArray(user?.factors)
     ? user.factors.map(normalizeFactor).filter((factor): factor is MfaFactor => Boolean(factor))
     : [];

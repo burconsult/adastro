@@ -13,7 +13,6 @@ describe('CDNManager', () => {
       url: 'https://example.com/test-image.jpg',
       storagePath: 'uploads/test-image.jpg',
       altText: 'Test image',
-      caption: null,
       mimeType: 'image/jpeg',
       fileSize: 1024 * 1024,
       dimensions: { width: 1920, height: 1080 },

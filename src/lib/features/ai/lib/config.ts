@@ -46,6 +46,26 @@ export const DEFAULT_IMAGE_RESOLUTION = '1K';
 export const DEFAULT_MEDIA_ANALYSIS_PROVIDER: AiProviderId = 'gateway';
 export const DEFAULT_MEDIA_ANALYSIS_MODEL = DEFAULT_TEXT_MODELS.gateway || 'openai/gpt-4o-mini';
 
+const ALLOWED_IMAGE_SIZES = ['1024x1024', '1792x1024', '1024x1792'] as const;
+export const ALLOWED_IMAGE_SIZES_WITH_LEGACY = [...ALLOWED_IMAGE_SIZES, '1536x1024', '1024x1536'] as const;
+export const ALLOWED_ASPECT_RATIOS = ['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'] as const;
+export const ALLOWED_IMAGE_RESOLUTIONS = ['1K', '2K', '4K'] as const;
+
+export function normalizeImageOptions(
+  input: { size?: string; aspectRatio?: string; resolution?: string },
+  defaults: { defaultSize: string; defaultAspectRatio: string; defaultResolution: string }
+) {
+  const size = input.size || defaults.defaultSize;
+  const aspectRatio = input.aspectRatio || defaults.defaultAspectRatio;
+  const resolution = input.resolution || defaults.defaultResolution;
+  const normalizedSize = size === '1536x1024' ? '1792x1024' : size === '1024x1536' ? '1024x1792' : size;
+  return {
+    size: ALLOWED_IMAGE_SIZES.find((value) => value === normalizedSize) ?? DEFAULT_IMAGE_SIZE,
+    aspectRatio: ALLOWED_ASPECT_RATIOS.find((value) => value === aspectRatio) ?? DEFAULT_IMAGE_ASPECT_RATIO,
+    resolution: ALLOWED_IMAGE_RESOLUTIONS.find((value) => value === resolution) ?? DEFAULT_IMAGE_RESOLUTION
+  };
+}
+
 export const LEGACY_AI_SETTING_KEYS = [
   'features.ai.enabled',
   'features.ai.enableSeo',

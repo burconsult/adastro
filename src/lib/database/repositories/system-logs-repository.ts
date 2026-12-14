@@ -147,11 +147,7 @@ export class SystemLogsRepository extends BaseRepository<SystemLog, CreateSystem
 
         const result = await query;
         
-        if (result.data) {
-          result.data = result.data.map(row => this.mapFromDatabase(row));
-        }
-        
-        return result;
+        return { data: result.data?.map(row => this.mapFromDatabase(row)) ?? null, error: result.error };
       },
       'findByFilter system_logs'
     );
@@ -182,11 +178,7 @@ export class SystemLogsRepository extends BaseRepository<SystemLog, CreateSystem
           .order('created_at', { ascending: false })
           .limit(limit);
         
-        if (result.data) {
-          result.data = result.data.map(row => this.mapFromDatabase(row));
-        }
-        
-        return result;
+        return { data: result.data?.map(row => this.mapFromDatabase(row)) ?? null, error: result.error };
       },
       'findErrors system_logs'
     );
@@ -203,127 +195,84 @@ export class SystemLogsRepository extends BaseRepository<SystemLog, CreateSystem
     const startDate = new Date();
     startDate.setHours(startDate.getHours() - hours);
 
-    const result = await this.db.executeQuery(
-      async (client) => {
-        return client
-          .from('system_logs')
-          .select('level, count(*)', { count: 'exact' })
-          .gte('created_at', startDate.toISOString())
-          .group('level');
-      },
-      'getLogStats system_logs'
+    const counts = await this.countGroups(
+      'getLogStats system_logs',
+      (client, options) => client.from('system_logs').select('level', options)
+        .gte('created_at', startDate.toISOString()),
+      row => row.level
     );
 
-    const stats = {
-      debug: 0,
-      info: 0,
-      warn: 0,
-      error: 0,
-      critical: 0,
-      total: 0
+    return {
+      debug: counts.get('debug') ?? 0,
+      info: counts.get('info') ?? 0,
+      warn: counts.get('warn') ?? 0,
+      error: counts.get('error') ?? 0,
+      critical: counts.get('critical') ?? 0,
+      total: [...counts.values()].reduce((sum, count) => sum + count, 0)
     };
-
-    result.forEach((row: any) => {
-      stats.total += row.count;
-      switch (row.level) {
-        case 'debug':
-          stats.debug = row.count;
-          break;
-        case 'info':
-          stats.info = row.count;
-          break;
-        case 'warn':
-          stats.warn = row.count;
-          break;
-        case 'error':
-          stats.error = row.count;
-          break;
-        case 'critical':
-          stats.critical = row.count;
-          break;
-      }
-    });
-
-    return stats;
   }
 
   async getCategoryStats(hours = 24): Promise<{ category: string; count: number }[]> {
     const startDate = new Date();
     startDate.setHours(startDate.getHours() - hours);
 
-    const result = await this.db.executeQuery(
-      async (client) => {
-        return client
-          .from('system_logs')
-          .select('category, count(*)', { count: 'exact' })
-          .gte('created_at', startDate.toISOString())
-          .group('category')
-          .order('count', { ascending: false });
-      },
-      'getCategoryStats system_logs'
+    const counts = await this.countGroups(
+      'getCategoryStats system_logs',
+      (client, options) => client.from('system_logs').select('category', options)
+        .gte('created_at', startDate.toISOString()),
+      row => row.category
     );
 
-    return result.map((row: any) => ({
-      category: row.category,
-      count: row.count
-    }));
+    return Array.from(counts, ([category, count]) => ({ category, count }))
+      .sort((a, b) => b.count - a.count);
   }
 
   async getHourlyStats(hours = 24): Promise<{ hour: string; count: number }[]> {
     const startDate = new Date();
     startDate.setHours(startDate.getHours() - hours);
 
-    const result = await this.db.executeQuery(
-      async (client) => {
-        return client
-          .from('system_logs')
-          .select('date_trunc(\'hour\', created_at) as hour, count(*)', { count: 'exact' })
-          .gte('created_at', startDate.toISOString())
-          .group('date_trunc(\'hour\', created_at)')
-          .order('hour', { ascending: true });
-      },
-      'getHourlyStats system_logs'
+    const counts = await this.countGroups(
+      'getHourlyStats system_logs',
+      (client, options) => client.from('system_logs').select('created_at', options)
+        .gte('created_at', startDate.toISOString()),
+      row => new Date(row.created_at).toISOString().slice(0, 13) + ':00:00.000Z'
     );
 
-    return result.map((row: any) => ({
-      hour: row.hour,
-      count: row.count
-    }));
+    return Array.from(counts, ([hour, count]) => ({ hour, count }))
+      .sort((a, b) => a.hour.localeCompare(b.hour));
   }
 
   async cleanupOldLogs(retentionDays = 30): Promise<number> {
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - retentionDays);
 
-    const result = await this.db.executeQuery(
+    return this.db.executeQuery<number>(
       async (client) => {
-        return client
+        const { count, error } = await client
           .from('system_logs')
-          .delete()
+          .delete({ count: 'exact' })
           .lt('created_at', cutoffDate.toISOString());
+        return { data: count, error };
       },
       'cleanupOldLogs system_logs'
     );
-
-    return result.count || 0;
   }
 
   async cleanupByLevel(level: SystemLog['level'], retentionDays = 7): Promise<number> {
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - retentionDays);
 
-    const result = await this.db.executeQuery(
+    return this.db.executeQuery<number>(
       async (client) => {
-        return client
+        const { count, error } = await client
           .from('system_logs')
-          .delete()
+          .delete({ count: 'exact' })
           .eq('level', level)
           .lt('created_at', cutoffDate.toISOString());
+        return { data: count, error };
       },
       'cleanupByLevel system_logs'
     );
-
-    return result.count || 0;
   }
 
   async exportLogs(filter: LogFilter): Promise<SystemLog[]> {

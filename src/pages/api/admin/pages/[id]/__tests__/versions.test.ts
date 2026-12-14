@@ -18,11 +18,11 @@ vi.mock('@/lib/audit', () => ({
 }));
 
 vi.mock('@/lib/database/repositories/page-repository', () => ({
-  PageRepository: vi.fn().mockImplementation(() => ({
-    findByIdWithRelations: mocks.findByIdWithRelations,
-    findVersions: mocks.findVersions,
-    restoreVersion: mocks.restoreVersion
-  }))
+  PageRepository: vi.fn(class {
+    findByIdWithRelations = mocks.findByIdWithRelations;
+    findVersions = mocks.findVersions;
+    restoreVersion = mocks.restoreVersion;
+  })
 }));
 
 import { GET, POST } from '../versions.ts';

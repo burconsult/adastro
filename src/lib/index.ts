@@ -22,10 +22,4 @@ export * from './database';
 // Export site configuration helpers
 export * from './site-config';
 
-// Export SEO functionality (specific exports to avoid conflicts)
-export { 
-  generateMetadata,
-  generateStructuredData,
-  generateSitemap,
-  generateRSSFeed
-} from './seo';
+export { MetadataGenerator, SitemapGenerator, RSSGenerator } from './seo';

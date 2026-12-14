@@ -67,8 +67,8 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({ value, onChange, onReq
   const handleParagraphChange = useCallback(
     (index: number, text: string) => {
       const block = value[index];
-      if (!block || (block as BaseBlockNode).type !== 'paragraph') return;
-      onChange(updateBlock(value, index, setBlockText(block as BaseBlockNode, text)));
+      if (!block || block.type !== 'paragraph') return;
+      onChange(updateBlock(value, index, setBlockText(block, text)));
     },
     [onChange, value]
   );
@@ -76,8 +76,8 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({ value, onChange, onReq
   const handleHeadingChange = useCallback(
     (index: number, text: string) => {
       const block = value[index];
-      if (!block || (block as BaseBlockNode).type !== 'heading') return;
-      onChange(updateBlock(value, index, setBlockText(block as BaseBlockNode, text)));
+      if (!block || block.type !== 'heading') return;
+      onChange(updateBlock(value, index, setBlockText(block, text)));
     },
     [onChange, value]
   );
@@ -85,11 +85,11 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({ value, onChange, onReq
   const handleHeadingLevelChange = useCallback(
     (index: number, level: number) => {
       const block = value[index];
-      if (!block || (block as BaseBlockNode).type !== 'heading') return;
+      if (!block || block.type !== 'heading') return;
       const next: BaseBlockNode = {
-        ...(block as BaseBlockNode),
+        ...block,
         attrs: {
-          ...(block as BaseBlockNode).attrs,
+          ...block.attrs,
           level: (level >= 1 && level <= 6 ? level : 2) as 1 | 2 | 3 | 4 | 5 | 6
         }
       };
@@ -136,7 +136,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({ value, onChange, onReq
               <textarea
                 className="w-full border-0 bg-transparent p-4 focus:outline-none focus:ring-0 min-h-[120px]"
                 placeholder="Start typing..."
-                value={ensureTextContent(block as BaseBlockNode)}
+                value={ensureTextContent(block)}
                 onChange={(event) => handleParagraphChange(index, event.target.value)}
               />
             </div>
@@ -144,8 +144,8 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({ value, onChange, onReq
         }
 
         if (block.type === 'heading') {
-          const level = (block as BaseBlockNode).attrs && 'level' in (block as BaseBlockNode).attrs
-            ? Number((block as BaseBlockNode).attrs?.level) || 2
+          const level = block.attrs && 'level' in block.attrs
+            ? Number(block.attrs.level) || 2
             : 2;
 
           return (
@@ -175,7 +175,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({ value, onChange, onReq
               <input
                 className="w-full border-0 bg-transparent px-4 py-3 text-xl font-semibold focus:outline-none focus:ring-0"
                 placeholder="Heading text"
-                value={ensureTextContent(block as BaseBlockNode)}
+                value={ensureTextContent(block)}
                 onChange={(event) => handleHeadingChange(index, event.target.value)}
               />
             </div>
@@ -183,7 +183,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({ value, onChange, onReq
         }
 
         return (
-          <div key={block.id} className="border border-border rounded-md bg-card/20 p-4 text-sm text-muted-foreground">
+          <div key={isTextNode(block) ? 'text-' + index : block.id} className="border border-border rounded-md bg-card/20 p-4 text-sm text-muted-foreground">
             Unsupported block type: {block.type}
             <button type="button" className="ml-2 text-destructive hover:underline" onClick={() => handleDeleteBlock(index)}>
               Remove

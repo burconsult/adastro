@@ -1,15 +1,11 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro"
 import PostArticle from "@/components/PostArticle.astro"
-import { getPostStaticPaths, getPublishedPostBySlug } from "@/lib/database/index.js"
+import { getPublishedPostBySlug } from "@/lib/database/index.js"
 import { getSiteContentRouting, getSiteIdentity, getSiteLocaleConfig, getSiteSeoDefaults } from "@/lib/site-config"
 import { buildArticlePostPath, buildArticlesIndexPath } from "@/lib/routing/articles"
 import { findPublishedPostLocaleVariants } from "@/lib/i18n/post-localizations"
 import { resolveSiteUrl } from "@/lib/url/site-url"
-
-export async function getStaticPaths() {
-  return await getPostStaticPaths()
-}
 
 const { slug } = Astro.params
 const localeConfig = await getSiteLocaleConfig()

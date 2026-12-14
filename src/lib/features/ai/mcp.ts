@@ -6,6 +6,12 @@ import { mediaManager } from '@/lib/services/media-manager';
 import { generateImage } from './lib/image.js';
 import { generateAudio } from './lib/audio.js';
 import { inferAltTextFromPrompt } from './lib/alt.js';
+import {
+  ALLOWED_ASPECT_RATIOS,
+  ALLOWED_IMAGE_RESOLUTIONS,
+  ALLOWED_IMAGE_SIZES_WITH_LEGACY,
+  normalizeImageOptions
+} from './lib/config.js';
 import { aiConfigService } from './lib/config-service.js';
 import { checkUsageCap, recordUsageEvent } from './lib/usage.js';
 import { buildNarrationText } from './lib/narration.js';
@@ -14,10 +20,6 @@ import type { FeatureMcpExtension } from '../types.js';
 
 const postRepo = new PostRepository(true);
 
-const ALLOWED_IMAGE_SIZES = ['1024x1024', '1792x1024', '1024x1792'] as const;
-const ALLOWED_IMAGE_SIZES_WITH_LEGACY = [...ALLOWED_IMAGE_SIZES, '1536x1024', '1024x1536'] as const;
-const ALLOWED_ASPECT_RATIOS = ['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'] as const;
-const ALLOWED_IMAGE_RESOLUTIONS = ['1K', '2K', '4K'] as const;
 const AI_PROVIDER_IDS = ['gateway', 'openai', 'gemini', 'anthropic', 'elevenlabs'] as const;
 
 const imageToolArgsSchema = z.object({
@@ -40,12 +42,6 @@ const audioToolArgsSchema = z.object({
   speed: z.number().min(0.25).max(2).optional(),
   attachAsAudio: z.boolean().optional()
 }).strict();
-
-const normalizeOpenAiSize = (value: string | undefined) => {
-  if (value === '1536x1024') return '1792x1024';
-  if (value === '1024x1536') return '1024x1792';
-  return value;
-};
 
 const sanitizeFilenameSegment = (value: string, fallback: string) => {
   const normalized = value.replace(/[^a-z0-9]+/gi, '-').toLowerCase().replace(/(^-|-$)/g, '');
@@ -110,21 +106,14 @@ const generatePostImage = async (args: Record<string, unknown>) => {
     throw new Error(`Daily AI image request cap reached (${usageCap.used}/${usageCap.limit}).`);
   }
 
-  const normalizedSizeCandidate = normalizeOpenAiSize(input.size || config.capabilities.image.defaultSize);
-  const normalizedSize = ALLOWED_IMAGE_SIZES.includes((normalizedSizeCandidate || '') as typeof ALLOWED_IMAGE_SIZES[number])
-    ? normalizedSizeCandidate
-    : '1024x1024';
-  const normalizedAspectRatio = input.aspectRatio || config.capabilities.image.defaultAspectRatio;
-  const normalizedResolution = input.resolution || config.capabilities.image.defaultResolution;
+  const imageOptions = normalizeImageOptions(input, config.capabilities.image);
 
   const prompt = input.prompt || buildImagePrompt(post, input.style);
   const image = await generateImage({
     prompt,
     provider: selection.provider,
     model: selection.model,
-    size: normalizedSize,
-    aspectRatio: normalizedAspectRatio as any,
-    resolution: normalizedResolution as any
+    ...imageOptions
   });
 
   const filename = `ai-${sanitizeFilenameSegment(post.slug || post.title, 'post')}-${Date.now()}.png`;
@@ -156,9 +145,7 @@ const generatePostImage = async (args: Record<string, unknown>) => {
     metadata: {
       source: 'mcp',
       postId: post.id,
-      size: normalizedSize,
-      aspectRatio: normalizedAspectRatio,
-      resolution: normalizedResolution
+      ...imageOptions
     }
   });
 
@@ -228,8 +215,8 @@ const generatePostAudio = async (args: Record<string, unknown>) => {
   });
 
   const media = uploaded.public ?? uploaded.original;
-  const attachAsAudio = input.attachAsAudio ?? true;
-  if (attachAsAudio && media?.id) {
+  const attachedAsAudio = (input.attachAsAudio ?? true) && Boolean(media?.id);
+  if (attachedAsAudio) {
     await postRepo.update(post.id, { audioAssetId: media.id });
   }
 

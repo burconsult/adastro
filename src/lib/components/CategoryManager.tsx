@@ -117,7 +117,7 @@ function CategoryManagerInner({ onClose }: CategoryManagerProps) {
   }, []);
 
   const categoryNameById = useMemo(() => {
-    const entries = categories.map((category) => [category.id, category.name]);
+    const entries = categories.map((category) => [category.id, category.name] as const);
     return new Map<string, string>(entries);
   }, [categories]);
 

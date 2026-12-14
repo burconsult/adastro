@@ -102,7 +102,7 @@ export function normalizeEditorJsData(input: unknown): EditorJSData {
             };
         }
       })
-      .filter((block): block is EditorJSBlock => Boolean(block));
+      .filter(block => block !== null);
 
     return {
       time: data.time,

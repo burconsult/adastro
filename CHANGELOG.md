@@ -14,6 +14,7 @@ All notable changes to AdAstro are documented in this file.
 - Scheduled updates for published posts. Editors can load, replace or cancel one pending update while readers see the current version.
 
 ### Changed
+- Upgraded Vitest and the Astro React integration. Full local verification and deployment CI now check TypeScript before running the tests.
 - All ten themes now control display typography, hero accents, geometry and motion on the public site and in previews. Editorial increases the heading scale within the selected theme. Theme font packs load subsets by character range.
 - Updated the default space illustration with responsive AVIF sources and a WebP fallback. Bounded wide hero and article cover crops reduce stretching.
 - Redesigned article listings, article pages, feature grids and calls to action. The homepage keeps its original illustration and defaults to a cinematic hero.
@@ -27,6 +28,9 @@ All notable changes to AdAstro are documented in this file.
 - Admin pages use the role in Supabase app metadata. Authors must have a linked author profile to open the workspace.
 
 ### Fixed
+- Fixed AI narration attachment reporting, JSON and audio requests, and validation of image settings across admin and MCP.
+- Fixed migration job creation, WordPress import error handling, delete counts and tag statistics on sites with more than one page of results.
+- Signed-out sessions now return an anonymous user state. Other authentication errors still propagate.
 - Theme previews survive loading. Clearing a preview restores the previous reader mode. Following the system setting no longer saves a permanent light or dark choice.
 - Corrected low-contrast theme links and buttons. Removed forced motion on error pages.
 - Fixed a development-only fallback to the 404 page when loading the HTML sanitizer on localized routes.

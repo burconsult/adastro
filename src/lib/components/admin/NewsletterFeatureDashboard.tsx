@@ -46,7 +46,7 @@ type CampaignPreview = {
   articlesCount?: number;
 };
 
-const requestJson = async (url: string, method: 'GET' | 'POST' = 'GET', body?: Record<string, unknown>) => {
+const requestJson = async (url: string, method: 'GET' | 'POST' | 'PUT' = 'GET', body?: Record<string, unknown>) => {
   const response = await fetch(url, {
     method,
     headers: { 'Content-Type': 'application/json' },

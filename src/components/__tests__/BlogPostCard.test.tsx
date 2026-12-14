@@ -12,18 +12,20 @@ const mockPost: BlogPost = {
   author: {
     id: '1',
     name: 'John Doe',
-    email: 'john@example.com'
+    email: 'john@example.com',
+    createdAt: new Date('2024-01-01'),
+    updatedAt: new Date('2024-01-01')
   },
   publishedAt: new Date('2024-01-15'),
   createdAt: new Date('2024-01-15'),
   updatedAt: new Date('2024-01-15'),
   status: 'published' as const,
   categories: [
-    { id: '1', name: 'Technology', slug: 'technology' }
+    { id: '1', name: 'Technology', slug: 'technology', createdAt: new Date('2024-01-01') }
   ],
   tags: [
-    { id: '1', name: 'React', slug: 'react' },
-    { id: '2', name: 'Testing', slug: 'testing' }
+    { id: '1', name: 'React', slug: 'react', createdAt: new Date('2024-01-01') },
+    { id: '2', name: 'Testing', slug: 'testing', createdAt: new Date('2024-01-01') }
   ],
   featuredImage: {
     id: '1',
@@ -31,7 +33,9 @@ const mockPost: BlogPost = {
     url: '/images/test-image.jpg',
     altText: 'Test featured image',
     mimeType: 'image/jpeg',
-    size: 1024
+    storagePath: 'images/test-image.jpg',
+    fileSize: 1024,
+    createdAt: new Date('2024-01-01')
   },
   seoMetadata: {}
 };

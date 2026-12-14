@@ -1,29 +1,27 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi, type Mocked } from 'vitest';
 import { SettingsService } from '../settings-service.js';
+import { SettingsRepository } from '../../database/repositories/settings-repository.js';
 import { DatabaseError } from '../../database/connection.js';
 import { getAllSettingDefinitions } from '../../settings/registry.js';
 
-// Mock the SettingsRepository
-vi.mock('../../database/repositories/settings-repository.js', () => ({
-  SettingsRepository: vi.fn().mockImplementation(() => ({
-    findByKey: vi.fn(),
-    upsert: vi.fn(),
-    findByCategory: vi.fn(),
-    findAll: vi.fn(),
-    getSettingsByKeys: vi.fn(),
-    createBackup: vi.fn(),
-    restoreFromBackup: vi.fn(),
-    create: vi.fn()
-  }))
-}));
+vi.mock('../../database/repositories/settings-repository.js');
 
 describe('SettingsService', () => {
   let service: SettingsService;
-  let mockRepository: any;
+  let mockRepository: Mocked<SettingsRepository>;
+
+  const mockSetting = {
+    id: '123',
+    key: 'site.title',
+    value: 'My Website',
+    category: 'general',
+    createdAt: new Date(),
+    updatedAt: new Date()
+  };
 
   beforeEach(() => {
     service = new SettingsService();
-    mockRepository = (service as any).repository;
+    mockRepository = vi.mocked(vi.mocked(SettingsRepository).mock.instances[0]);
   });
 
   afterEach(() => {
@@ -32,15 +30,6 @@ describe('SettingsService', () => {
 
   describe('getSetting', () => {
     it('should return setting value if exists', async () => {
-      const mockSetting = {
-        id: '123',
-        key: 'site.title',
-        value: 'My Website',
-        category: 'general',
-        createdAt: new Date(),
-        updatedAt: new Date()
-      };
-
       mockRepository.findByKey.mockResolvedValue(mockSetting);
 
       const result = await service.getSetting('site.title');
@@ -261,7 +250,6 @@ describe('SettingsService', () => {
   describe('updateSettings', () => {
     it('should update multiple settings', async () => {
       mockRepository.findByKey.mockResolvedValue(null);
-      mockRepository.upsert.mockResolvedValue({});
 
       const updates = {
         'site.title': 'New Title',
@@ -277,11 +265,10 @@ describe('SettingsService', () => {
   describe('resetToDefaults', () => {
     it.each([undefined, 'content'])('preserves public article URLs on a %s reset', async (category) => {
       mockRepository.findByKey.mockResolvedValue(null);
-      mockRepository.upsert.mockResolvedValue({});
 
       await service.resetToDefaults(category);
 
-      const keys = mockRepository.upsert.mock.calls.map(([setting]: [{ key: string }]) => setting.key);
+      const keys = mockRepository.upsert.mock.calls.map(([setting]) => setting.key);
       expect(keys).not.toContain('content.articleBasePath');
       expect(keys).not.toContain('content.articlePermalinkStyle');
       expect(keys).not.toContain('content.defaultLocale');
@@ -291,7 +278,6 @@ describe('SettingsService', () => {
 
     it('should reset category settings to defaults', async () => {
       mockRepository.findByKey.mockResolvedValue(null);
-      mockRepository.upsert.mockResolvedValue({});
 
       await service.resetToDefaults('general');
 
@@ -347,7 +333,6 @@ describe('SettingsService', () => {
   describe('importSettings', () => {
     it('should import valid settings', async () => {
       mockRepository.findByKey.mockResolvedValue(null);
-      mockRepository.upsert.mockResolvedValue({});
 
       const settings = {
         'site.title': 'Imported Title',
@@ -361,7 +346,6 @@ describe('SettingsService', () => {
 
     it('should skip invalid settings during import', async () => {
       mockRepository.findByKey.mockResolvedValue(null);
-      mockRepository.upsert.mockResolvedValue({});
 
       const consoleSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
@@ -415,7 +399,6 @@ describe('SettingsService', () => {
   describe('initializeDefaultSettings', () => {
     it('should create default settings that do not exist', async () => {
       mockRepository.findByKey.mockResolvedValue(null);
-      mockRepository.create.mockResolvedValue({});
 
       await service.initializeDefaultSettings();
 
@@ -423,8 +406,7 @@ describe('SettingsService', () => {
     });
 
     it('should skip existing settings', async () => {
-      mockRepository.findByKey.mockResolvedValue({ id: '123' });
-      mockRepository.create.mockResolvedValue({});
+      mockRepository.findByKey.mockResolvedValue(mockSetting);
 
       await service.initializeDefaultSettings();
 

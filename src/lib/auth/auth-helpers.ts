@@ -1,6 +1,6 @@
 import { createSupabaseServerClient, supabase, supabaseAdmin, isSupabaseAdminConfigured } from '../supabase.js';
 import { DatabaseError, ValidationError } from '../database/connection.js';
-import type { User, Session, AuthError } from '@supabase/supabase-js';
+import { isAuthSessionMissingError, type User, type Session, type AuthError } from '@supabase/supabase-js';
 import { sanitizeRedirectPath } from './redirects.js';
 import { normalizeCanonicalSiteUrl } from '../url/site-url.js';
 import { getAccessTokenFromRequest } from './cookies.js';
@@ -145,6 +145,10 @@ export class AuthService {
   async getCurrentUser(): Promise<AuthUser | null> {
     try {
       const { data: { user }, error } = await supabase.auth.getUser();
+
+      if (isAuthSessionMissingError(error)) {
+        return null;
+      }
 
       if (error) {
         throw this.handleAuthError(error);

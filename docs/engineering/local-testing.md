@@ -5,7 +5,7 @@ This workflow is optimized for rapid, repeatable verification with local Supabas
 ## Prerequisites
 - Docker Desktop running.
 - Supabase CLI installed (`supabase --version`).
-- Project dependencies installed (`npm install`).
+- Project dependencies installed with `npm ci`.
 
 ## Commands
 - `npm run local:supabase:start` - start local Supabase stack.
@@ -21,7 +21,8 @@ This workflow is optimized for rapid, repeatable verification with local Supabas
 - `npm run ci:check-theme-tokens` - verify every installed theme defines the required token set for light/dark mode.
 - `npm run ci:check-release-hygiene` - enforce release-doc hygiene (no legacy env names/branding/local absolute paths).
 - `npm run verify:quick` - local core DB reset + quick smoke checks.
-- `npm run verify:full` - local full DB reset + full tests + build.
+- `npm run typecheck` checks the TypeScript sources and tests without a database.
+- `npm run verify:full` resets the local database, loads seed data, checks the schema and TypeScript, runs the test suite and builds the site.
 - `npm run verify:stability` - run repeatability checks (`verify:quick` twice + `verify:full` once).
 
 ## What the local scripts do
@@ -36,7 +37,13 @@ This workflow is optimized for rapid, repeatable verification with local Supabas
 5. Run admin consistency and theme token verification before tests.
 6. In full mode, run default content and release hygiene verification before tests/build.
 
-This lets you keep one checked-in local `.env` baseline while local scripts use live local Supabase credentials automatically.
+Keep credentials in untracked environment files. Local scripts use the running local stack's credentials.
+
+## Storage after a CLI upgrade
+
+If a restored local volume returns PostgreSQL error `42P10` during upload, check the local Storage logs for a conflict target that does not match the current-object index. We reproduced this with Storage v1.106.5 on an older volume. A fresh isolated install had the matching collation and passed upload, public rendering and deletion.
+
+Preserve the original volume and test with a separate local project ID. Back up any needed local data before replacing a volume. Avoid changing Supabase-managed storage indexes. The CLI migration runner skips owner-only policies. For a full installation test, run the core SQL as the database owner on an empty database as described in the [installation guide](../../INSTALLATION.md).
 
 ## Docker and Apple Silicon troubleshooting
 

@@ -16,6 +16,16 @@ import {
   normalizeSEOMetadata,
 } from '../data-transform';
 
+const exampleImage = {
+  id: '123e4567-e89b-12d3-a456-426614174001',
+  filename: 'image.jpg',
+  url: 'https://example.com/image.jpg',
+  storagePath: 'uploads/image.jpg',
+  mimeType: 'image/jpeg',
+  fileSize: 1024,
+  createdAt: new Date('2023-01-01'),
+};
+
 describe('Data Transformation Utilities', () => {
   describe('sanitizeHtml', () => {
     it('should remove script tags', () => {
@@ -244,7 +254,7 @@ describe('Data Transformation Utilities', () => {
         name: 'John Doe',
         email: 'john@example.com',
         bio: 'Author bio',
-        avatar: { url: 'https://example.com/avatar.jpg' },
+        avatar: { ...exampleImage, url: 'https://example.com/avatar.jpg' },
         socialLinks: [{ platform: 'twitter', url: 'https://twitter.com/johndoe' }],
       };
 
@@ -276,7 +286,12 @@ describe('Data Transformation Utilities', () => {
       const post = {
         title: 'Test Post',
         content: '<p>Content with <script>alert("xss")</script></p>',
-        author: { id: '123e4567-e89b-12d3-a456-426614174000' },
+        author: {
+          id: '123e4567-e89b-12d3-a456-426614174000',
+          name: 'John Doe',
+          createdAt: new Date('2023-01-01'),
+          updatedAt: new Date('2023-01-01'),
+        },
         status: 'published' as const,
         publishedAt: new Date('2023-01-01'),
         seoMetadata: { metaTitle: 'SEO Title' },
@@ -318,7 +333,7 @@ describe('Data Transformation Utilities', () => {
       const post = {
         title: 'Post Title',
         excerpt: 'Post excerpt',
-        featuredImage: { url: 'https://example.com/image.jpg' },
+        featuredImage: exampleImage,
       };
 
       const result = normalizeSEOMetadata(metadata, post);

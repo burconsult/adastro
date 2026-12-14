@@ -26,6 +26,8 @@ describe('Repository Mapping Functions', () => {
       const dbRow = {
         id: '123',
         name: 'John Doe',
+        slug: 'john-doe',
+        auth_user_id: null,
         email: 'john@example.com',
         bio: 'Author bio',
         avatar_url: 'https://example.com/avatar.jpg',
@@ -64,6 +66,8 @@ describe('Repository Mapping Functions', () => {
       const dbRow = {
         id: '123',
         name: 'John Doe',
+        slug: 'john-doe',
+        auth_user_id: null,
         email: 'john@example.com',
         bio: null,
         avatar_url: null,
@@ -185,6 +189,7 @@ describe('Repository Mapping Functions', () => {
         id: '123',
         title: 'Test Post',
         slug: 'test-post',
+        locale: 'en',
         content: 'Post content',
         blocks: [],
         excerpt: 'Post excerpt',

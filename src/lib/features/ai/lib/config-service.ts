@@ -295,7 +295,7 @@ export class AiConfigService {
       ? asString(
           requestedVoice,
           provider === defaults.defaultProvider
-            ? defaults.defaultVoice
+            ? config.capabilities.audio.defaultVoice
             : (getDefaultVoiceForProvider(provider) || '')
         )
       : undefined;

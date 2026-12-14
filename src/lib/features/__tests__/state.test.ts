@@ -10,9 +10,9 @@ vi.mock('../loader.js', () => ({
 }));
 
 vi.mock('../../services/settings-service.js', () => ({
-  SettingsService: vi.fn(() => ({
-    getSetting: mocks.getSetting
-  }))
+  SettingsService: class {
+    getSetting = mocks.getSetting;
+  }
 }));
 
 import { getFeatureEnabledSettingKey, isFeatureActive } from '../state.js';

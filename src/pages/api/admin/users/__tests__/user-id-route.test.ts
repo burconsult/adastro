@@ -42,17 +42,17 @@ vi.mock('@/lib/supabase', () => ({
 }));
 
 vi.mock('@/lib/database/repositories/user-profile-repository', () => ({
-  UserProfileRepository: vi.fn().mockImplementation(() => ({
-    findByAuthUserId: mocks.findProfileByAuthUserId,
-    upsertByAuthUserId: mocks.upsertProfileByAuthUserId
-  }))
+  UserProfileRepository: vi.fn(class {
+    findByAuthUserId = mocks.findProfileByAuthUserId;
+    upsertByAuthUserId = mocks.upsertProfileByAuthUserId;
+  })
 }));
 
 vi.mock('@/lib/database/repositories/author-repository', () => ({
-  AuthorRepository: vi.fn().mockImplementation(() => ({
-    findByAuthUserId: mocks.findAuthorByAuthUserId,
-    update: mocks.updateAuthorById
-  }))
+  AuthorRepository: vi.fn(class {
+    findByAuthUserId = mocks.findAuthorByAuthUserId;
+    update = mocks.updateAuthorById;
+  })
 }));
 
 import { PUT } from '../[id].ts';

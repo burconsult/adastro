@@ -46,9 +46,9 @@ const settingsServiceMocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../settings-service.js', () => ({
-  SettingsService: vi.fn().mockImplementation(() => ({
-    getSettings: settingsServiceMocks.getSettings
-  }))
+  SettingsService: class {
+    getSettings = settingsServiceMocks.getSettings;
+  }
 }));
 
 describe('MediaManager', () => {

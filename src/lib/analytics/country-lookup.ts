@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { Reader, validate as validateIp } from 'maxmind';
+import { Reader, validate as validateIp, type CountryResponse } from 'maxmind';
 
 const COUNTRY_DB_RELATIVE_PATH = path.join('public', 'data', 'geo', 'ip-to-country.mmdb');
 const COUNTRY_DB_PUBLIC_PATH = '/data/geo/ip-to-country.mmdb';
@@ -8,9 +8,8 @@ const COUNTRY_DB_PUBLIC_PATH = '/data/geo/ip-to-country.mmdb';
 let readerPromise: Promise<Reader<CountryRecord> | null> | null = null;
 let loadWarningShown = false;
 
-type CountryRecord = {
-  country?: { iso_code?: string | null } | null;
-  registered_country?: { iso_code?: string | null } | null;
+// Some MMDB providers use a flat country code instead of the GeoIP2 record.
+type CountryRecord = CountryResponse & {
   country_code?: string | null;
   countryCode?: string | null;
 };

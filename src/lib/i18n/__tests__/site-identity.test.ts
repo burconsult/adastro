@@ -3,9 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const getSettingsMock = vi.fn();
 
 vi.mock('@/lib/services/settings-service.js', () => ({
-  SettingsService: vi.fn(() => ({
-    getSettings: getSettingsMock
-  }))
+  SettingsService: vi.fn(class {
+    getSettings = getSettingsMock;
+  })
 }));
 
 import { getSiteIdentity, resetSiteIdentityCache } from '@/lib/site-config.js';

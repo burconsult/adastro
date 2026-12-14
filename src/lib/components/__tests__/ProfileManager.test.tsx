@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { ProfileManager } from '../ProfileManager';
 
@@ -7,13 +7,18 @@ vi.mock('@/lib/features/ui', () => ({
 }));
 
 describe('ProfileManager', () => {
+  const replace = vi.fn();
+
+  afterEach(() => { vi.unstubAllGlobals(); });
+
   beforeEach(() => {
     vi.clearAllMocks();
-    global.fetch = vi.fn().mockResolvedValue({
+    vi.stubGlobal('location', { ...window.location, replace });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       status: 401,
       ok: false,
       json: async () => ({ error: 'Authentication required' })
-    }) as any;
+    }));
   });
 
   it('shows redirect notice when user is unauthenticated', async () => {
@@ -21,6 +26,7 @@ describe('ProfileManager', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Redirecting to sign in...')).toBeInTheDocument();
+      expect(replace).toHaveBeenCalledWith('/auth/login?redirect=%2Fprofile');
     });
   });
 

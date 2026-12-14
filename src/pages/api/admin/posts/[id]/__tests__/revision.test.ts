@@ -14,7 +14,9 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/lib/auth/auth-helpers', () => ({ requireAuthor: mocks.requireAuthor }));
 vi.mock('@/lib/database/repositories/post-repository', () => ({
-  PostRepository: vi.fn(() => ({ findById: mocks.findById }))
+  PostRepository: vi.fn(class {
+    findById = mocks.findById;
+  })
 }));
 vi.mock('@/lib/supabase', () => ({
   supabase: {},
