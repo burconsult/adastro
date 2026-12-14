@@ -569,7 +569,9 @@ const localeNotice = localeNoticeCode === 'post-unavailable'
                     title={link.label}
                   >
                     {link.icon === 'x' && (
-                      <span class="inline-flex h-4 w-4 items-center justify-center text-[0.85rem] leading-none" aria-hidden="true">𝕏</span>
+                      <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                        <path d="M3 3h5l13 18h-5L3 3Z M20 3l-7.1 7.7M11.1 13.3 4 21" />
+                      </svg>
                     )}
                     {link.icon === 'facebook' && (
                       <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -601,11 +603,9 @@ const localeNotice = localeNoticeCode === 'post-unavailable'
         </div>
         {localizedFooterItems.length > 0 && (
           <div class="pt-2">
-            <div class="mb-4 flex items-center justify-center gap-2 text-xs tracking-[0.25em] text-background/40" aria-hidden="true">
-              <span>✦</span>
-              <span>✦</span>
-              <span>✦</span>
-            </div>
+            <svg class="mx-auto mb-4 text-background/40" width="56" height="16" viewBox="0 0 56 16" fill="currentColor" aria-hidden="true">
+              {[8, 28, 48].map(x => <path transform={`translate(${x} 8)`} d="M0-6Q0 0 6 0Q0 0 0 6Q0 0-6 0Q0 0 0-6Z" />)}
+            </svg>
             <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
               {localizedFooterItems.map((item) => (
                 item?.href ? (
