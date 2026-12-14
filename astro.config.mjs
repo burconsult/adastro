@@ -45,6 +45,11 @@ export default defineConfig({
   },
   vite: {
     plugins: [tailwindcss()],
+    // Bundle the CommonJS sanitizer with its ESM parser. Some Node 22
+    // serverless runtimes disable synchronous require() of ESM.
+    // Resolve the sanitizer's nested dependencies before Vercel flattens
+    // the bundle, especially escape-string-regexp v4 and entities v8.
+    ssr: { noExternal: ['sanitize-html', 'htmlparser2', 'escape-string-regexp', 'entities'] },
     build: {
       // Keep script assets as file URLs (never inline as data: URIs),
       // so strict CSP script-src 'self' continues to work.
