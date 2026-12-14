@@ -116,6 +116,8 @@
   "core.profile.success.updated": "Profile updated.",
   "core.profile.success.passwordUpdated": "Password updated.",
   "core.nav.home": "Home",
+  "core.hero.pause": "Pause motion",
+  "core.hero.play": "Play motion",
   "core.nav.articles": "Articles",
   "core.nav.about": "About",
   "core.nav.contact": "Contact",

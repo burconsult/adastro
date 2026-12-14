@@ -1,23 +1,60 @@
 ---
+import { applyArticleBasePathToHtml } from "@/lib/routing/articles";
 import { sanitizeHtml } from "@/lib/utils/data-transform";
 
 const { content = {} } = Astro.props as { content?: Record<string, any> };
 const heading = typeof content.heading === 'string' ? content.heading : '';
 const bodyHtml = typeof content.bodyHtml === 'string' ? content.bodyHtml : '';
-const safeHtml = sanitizeHtml(bodyHtml);
+const safeHtml = sanitizeHtml(applyArticleBasePathToHtml(bodyHtml, {
+  basePath: Astro.props.articleBasePath,
+  localePrefix: Astro.locals.locale
+}));
 ---
 
-<section class="mx-auto max-w-4xl px-6 py-12 sm:px-8">
-  <div class="card p-6 sm:p-8">
-    {heading && (
-      <h2 class="mb-4 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-        {heading}
-      </h2>
-    )}
-    {safeHtml ? (
-      <div class="article-prose prose max-w-none prose-headings:font-semibold prose-a:text-primary" set:html={safeHtml} />
-    ) : (
-      <p class="text-sm text-muted-foreground">No content yet.</p>
-    )}
+<section class="reading">
+  <div class="story">
+    {heading && <h2 data-edit="heading">{heading}</h2>}
+    {safeHtml && <div class="copy article-prose prose max-w-none prose-headings:font-semibold" set:html={safeHtml} />}
   </div>
 </section>
+
+<style>
+  .reading {
+    container-type: inline-size;
+    max-width: 72rem;
+    margin-inline: auto;
+    padding: var(--band-space, clamp(3.5rem, 6vw, 6rem)) clamp(1.25rem, 4vw, 3rem);
+    overflow-wrap: anywhere;
+  }
+  .story { display: grid; gap: 1.75rem 6%; }
+  h2 {
+    color: inherit;
+    max-width: 22ch;
+    margin: 0;
+    font-size: clamp(2rem, 4cqi, 3rem);
+    line-height: 1.1;
+    letter-spacing: -.035em;
+    text-wrap: balance;
+  }
+  .copy {
+    --tw-prose-links: hsl(var(--primary));
+    --tw-prose-pre-bg: hsl(var(--muted));
+    min-width: 0;
+    width: 100%;
+    max-width: 43rem;
+    font-size: clamp(1.0625rem, 1.7cqi, 1.1875rem);
+    line-height: 1.8;
+  }
+  .copy :global(a) { text-underline-offset: .2em; }
+  .copy :global(a:hover) { color: hsl(var(--foreground)); }
+  .copy :global(blockquote) { border-left-width: 2px; font-size: 1.2em; }
+  .copy :global(img) { height: auto; border-radius: var(--radius-lg); }
+  .copy :global(table) { display: block; overflow-x: auto; }
+  .copy :global(pre) { text-align: left; overflow-x: auto; }
+  :global(.page-band[data-align=center]) .story { justify-items: center; }
+  @container (min-width: 48rem) {
+    :global(.page-band:not([data-align=center])) .story:has(h2 + .copy) {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    }
+  }
+</style>

@@ -19,7 +19,11 @@ AdAstro pairs Astro + React with Supabase Auth, Postgres, and Storage to deliver
 
 - Use **Preview draft** to see unsaved posts and pages with the active theme at desktop, tablet and phone widths. Preview uses the public rendering components. Comments, scripts, forms and embeds stay inactive. Only a signed-in editor can request a preview.
 - Both editors keep a recovery copy in this browser after a short pause. A prompt offers recovery or discard when you reopen the editor. The copy belongs to the current account, item and language. Use **Save Draft** to keep work on the server or switch devices. On shared computers, save or discard local work before signing out.
-- In a page section, select an existing image, video or poster from the media library or enter a URL. **Duplicate** copies the section. **Undo removal** puts the last removed section back in its original position.
+- Open **Visual editor** on a section page, or choose **Use sections** on a classic page to switch to Landing. Classic blocks stay saved. Switch the template back to Default to show them again.
+- Select a section in the preview or sidebar. Double-click a heading to edit it in place, or use **Content** for text, links and media. Choose an image, video or poster from the library or enter a URL. Drag sections or use the arrows to reorder them. Undo and redo are available during the editing session until you save.
+- In **Design**, adjust spacing, alignment, typography, backgrounds and grid layouts. The first homepage hero defaults to Cinematic with Orbit motion. Adjust image focus or choose Still. Visitors can pause motion, and reduced-motion preferences disable it automatically.
+- Returning to **Page** keeps unsaved edits in the form. **Update live page** publishes changes to a published page. The [MCP guide](docs/mcp-server.md) lists the same design fields for automated edits.
+- Set the public archive prefix in **Settings → Content Settings → Articles Base Path**. The internal `blog` page can serve a public address such as `/articles`. Resetting content settings keeps your archive prefix and permalink style.
 - To update a published article later, edit it and choose **Schedule Update**. Times use your browser’s local time zone. The current version stays online with its original publication date and URL. Each post can have one pending update. Use **Load scheduled update** to edit or reschedule it, or **Cancel scheduled update** to discard it.
 - If someone changes the live post or the scheduling account loses publishing access, the update pauses for review. Reload the post, check the queued copy against the latest version, and reschedule. Check media and taxonomy links if any were deleted. Make author, slug and language changes separately.
 
@@ -59,7 +63,7 @@ For Netlify or other providers, the app can build against either hosted adapter:
 - **Architecture map** – start from `docs/architecture/system-map.md` and `docs/architecture/README.md`.
 
 ## Prerequisites
-- Node.js 22.12 or newer within the 22.x release line
+- Node.js 22.23.4 or newer within the 22.x release line
 - A Supabase project with Postgres + Storage enabled
 - A deploy target (Vercel or Netlify) for hosted installs
 
@@ -95,7 +99,7 @@ Notes:
    - Step 5: Verification (resolve blockers and mark setup complete).
 5. Log in at `/auth/login` and continue in `/admin`.
 
-For local CLI-first setup, `npm run db:setup` and `npm run db:seed` remain available.
+For local CLI-first setup, use `npm run db:setup`. Use `npm run db:seed` only for demo data. It replaces matching demo pages and their sections on repeat runs.
 
 ### Content URL Model
 Choose the article base path and permalink style in setup:

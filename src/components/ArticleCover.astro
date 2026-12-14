@@ -1,0 +1,213 @@
+---
+import '@fontsource/instrument-serif/400.css';
+import ResponsiveImage from './ResponsiveImage.astro';
+import { buildLocalizedPath, toIntlLocale } from '@/lib/i18n/locales';
+import { getLocaleMessages, t } from '@/lib/i18n/runtime';
+import type { BlogPost } from '@/lib/types';
+
+interface Props {
+  post: BlogPost;
+  locale: string;
+  href?: string;
+  excerpt?: string;
+  showCategories?: boolean;
+  showTags?: boolean;
+}
+
+const { post, locale, href, excerpt, showCategories = true, showTags = true } = Astro.props;
+const messages = getLocaleMessages(locale);
+const intlLocale = toIntlLocale(locale);
+const date = post.publishedAt ?? post.createdAt;
+const image = post.featuredImage;
+const dimensions = image?.dimensions ?? image?.originalDimensions;
+const categories = showCategories ? post.categories : [];
+const headlineLength = Array.from(post.title).length;
+---
+
+<header class:list={['cover', { 'cover--linked': href, 'cover--illustrated': image?.url }]}>
+  {image?.url && (
+    <div class="art">
+      <ResponsiveImage
+        src={image.url}
+        alt={image.altText || ''}
+        width={dimensions?.width || 1600}
+        height={dimensions?.height || 900}
+        priority
+        sizes="(max-width: 767px) calc(100vw - 2.5rem), (max-width: 1152px) 52vw, 582px"
+      />
+    </div>
+  )}
+  <div class="copy">
+    <div class="eyebrow">
+      {categories?.length > 0 ? categories.map((category) => (
+        <a href={buildLocalizedPath(`/category/${category.slug}`, locale)} data-astro-prefetch="hover">{category.name}</a>
+      )) : <span>{t(messages, 'core.post.categoryFallback', 'Article')}</span>}
+      <span aria-hidden="true">/</span>
+      <time datetime={date.toISOString()}>{date.toLocaleDateString(intlLocale, { day: 'numeric', month: 'short', year: 'numeric' })}</time>
+      {post.audioAsset?.url && (
+        <span class="has-audio">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+            <path d="M2 7v2m3-5v8M8 2v12m3-9v6m3-4v2"/>
+          </svg>
+          {t(messages, 'core.post.audioAvailable', 'Audio available')}
+        </span>
+      )}
+    </div>
+
+    <div class:list={['headline', { 'long': headlineLength > 24, 'extended': headlineLength > 65 }]}>
+      {href ? (
+        <h2><a class="story-link" href={href} data-astro-prefetch="hover">{post.title}</a></h2>
+      ) : <h1>{post.title}</h1>}
+    </div>
+    {excerpt && <p class="deck">{excerpt}</p>}
+
+    <div class="credits">
+      <a href={buildLocalizedPath(`/author/${post.author.slug || post.author.id}`, locale)} data-astro-prefetch="hover" rel="author">
+        {t(messages, 'core.post.by', 'By')} {post.author.name}
+      </a>
+      <slot />
+    </div>
+
+    {showTags && post.tags?.length > 0 && (
+      <div class="keywords">
+        {post.tags.map((tag) => (
+          <a href={buildLocalizedPath(`/tag/${tag.slug}`, locale)} data-astro-prefetch="hover">#{tag.name}</a>
+        ))}
+      </div>
+    )}
+    {href && (
+      <span class="read" aria-hidden="true">
+        {t(messages, 'core.blog.readMore', 'Read more')}
+        <svg aria-hidden="true" width="23" height="16" viewBox="0 0 23 16" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M0 8h21m-7-7 7 7-7 7" />
+        </svg>
+      </span>
+    )}
+  </div>
+</header>
+
+<style>
+  .cover {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(1.25rem, 4vw, 3.5rem);
+    border-block: 1px solid hsl(var(--foreground) / .7);
+    padding-block: clamp(1.25rem, 3.6vw, 2.75rem);
+    color: hsl(var(--foreground));
+  }
+  .art {
+    position: relative;
+    overflow: hidden;
+    min-width: 0;
+    aspect-ratio: 16 / 9;
+    background: hsl(var(--muted));
+  }
+  .art :global(img) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .copy {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    flex-direction: column;
+    gap: 1rem;
+    max-width: 54rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .eyebrow, .credits, .keywords {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    max-width: 100%;
+    gap: .375rem .8rem;
+    color: hsl(var(--muted-foreground));
+    font-size: .875rem;
+  }
+  .eyebrow {
+    align-items: center;
+    font-size: .75rem;
+    text-transform: uppercase;
+    letter-spacing: .085em;
+    font-weight: 500;
+  }
+  a { color: inherit; }
+  a:hover, a:focus-visible {
+    text-decoration: underline;
+    text-underline-offset: .2em;
+  }
+  .cover--linked a:not(.story-link) {
+    position: relative;
+    z-index: 1;
+  }
+  .story-link::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+  .story-link:focus-visible::after {
+    outline: 3px solid hsl(var(--ring));
+    outline-offset: 4px;
+  }
+  .story-link:hover { text-decoration: none; }
+  .credits a, .eyebrow a {
+    font-weight: 600;
+    color: hsl(var(--foreground));
+  }
+  .headline { max-width: 100%; }
+  .headline :is(h1,h2) {
+    font-family: 'Instrument Serif', Georgia, serif;
+    font-size: clamp(2.9rem, 10vw, 5.75rem);
+    font-weight: 400;
+    line-height: .99;
+    letter-spacing: -.035em;
+    text-wrap: balance;
+  }
+  .long :is(h1,h2) { font-size: clamp(2.35rem, 7.8vw, 4rem); line-height: 1.04; }
+  .extended :is(h1,h2) { font-size: clamp(2rem, 6.9vw, 3.25rem); }
+  .headline :is(h1,h2):lang(zh) { letter-spacing: 0; line-height: 1.18; }
+  .deck {
+    max-width: 50ch;
+    font-size: clamp(1rem, 1.6vw, 1.1875rem);
+    line-height: 1.55;
+    text-wrap: pretty;
+    color: hsl(var(--muted-foreground));
+  }
+  .keywords {
+    margin-top: -.5rem;
+    font-size: .8125rem;
+  }
+  .has-audio, .read {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+  }
+  .read {
+    margin-top: .5rem;
+    font-size: .9375rem;
+    font-weight: 600;
+    color: hsl(var(--link));
+  }
+  @media (min-width: 48rem) {
+    .cover--illustrated { grid-template-columns: minmax(0, 1.23fr) minmax(0, 1fr); }
+    .art {
+      aspect-ratio: auto;
+      min-height: clamp(19rem, 35vw, 27rem);
+    }
+    .copy { padding-block: 1rem; }
+    .headline :is(h1,h2) { font-size: clamp(3.25rem, 7.5vw, 5.75rem); }
+    .long :is(h1,h2) { font-size: clamp(2.6rem, 4.65vw, 3.5rem); }
+    .extended :is(h1,h2) { font-size: clamp(2.25rem, 4.2vw, 3.25rem); }
+  }
+  @media (prefers-reduced-motion: no-preference) and (hover: hover) {
+    .read svg, .art :global(img) { transition: transform .45s cubic-bezier(.2,.7,.3,1); }
+    .cover:has(.story-link:hover) .art :global(img) { transform: scale(1.025); }
+    .cover:has(.story-link:hover) .read svg { transform: translateX(.375rem); }
+  }
+</style>

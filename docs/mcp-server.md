@@ -83,6 +83,7 @@ Feature tool registration rules
 2. Filter `pages_list` or `posts_list` by `locale` when looking for a translation. Slug lookups and new pages or posts use the configured default locale when omitted. An ID lookup or update with a different locale returns an error. Create a separate record for another language.
 3. Use `page_get` or `post_get` before editing. Pass the returned `id` and `updatedAt` timestamp to the matching update tool as `id` and `expectedUpdatedAt`. If the record changed, fetch it again and compare the changes before retrying.
 4. Omit unrelated fields from an update. Changing a published record takes effect immediately. To schedule a revision while keeping a published post online, use the admin editor.
+5. Call `post_publish` with a future `publishAt` timestamp to queue a draft. Omit `publishAt` to publish immediately. With `post_create` or `post_update`, set `status` to `scheduled` and supply a future `publishedAt` when entering the queue. An edit to an already scheduled post can omit `publishedAt` to keep its time.
 
 ### Page layouts
 
@@ -93,7 +94,31 @@ For a classic page, omit `sections` and provide `content` or an EditorJS documen
   "title": "Field notes",
   "status": "draft",
   "sections": [
-    { "type": "hero", "content": { "heading": "Field notes" } },
+    {
+      "type": "hero",
+      "content": {
+        "heading": "Field notes",
+        "imageUrl": "/images/adastro.webp",
+        "imageAlt": "AdAstro illustration",
+        "layout": "split",
+        "motion": "still",
+        "focalPoint": 65,
+        "design": { "spacing": "generous", "typography": "editorial", "align": "left" }
+      }
+    },
+    {
+      "type": "feature_grid",
+      "content": {
+        "heading": "From the studio",
+        "columns": 2,
+        "treatment": "numbered",
+        "design": { "surface": "tint" },
+        "items": [
+          { "title": "Sketches", "description": "First ideas from the notebook." },
+          { "title": "Prototypes", "description": "What changed after testing." }
+        ]
+      }
+    },
     { "type": "cta", "content": { "ctaLabel": "Read articles", "ctaHref": "/blog" } }
   ]
 }
@@ -102,6 +127,24 @@ For a classic page, omit `sections` and provide `content` or an EditorJS documen
 The generated slug is `field-notes`. Supplying sections without a template selects `landing` on create or when adding sections to a classic page. Existing `home`, `landing` and `blog` layouts keep their template. A section layout displays the sections in place of the classic body. MCP rejects an explicit `default` template with nonempty sections.
 
 The tool schemas describe fields for `hero`, `info_blocks`, `feature_grid`, `rich_text`, `image`, `video` and `cta`. Use relative or HTTP(S) links for media. Links also support `mailto:` and `tel:`. Unknown section types and invalid field shapes return errors.
+
+### Visual editor fields
+
+The admin visual editor and the MCP page tools use the same section data. The fields below are optional. Omit them to use the renderer's defaults.
+
+| Section type | Field inside each section | Accepted values |
+| --- | --- | --- |
+| All | `content.design.spacing` | `compact`, `standard`, `generous` |
+| All | `content.design.surface` | `plain`, `tint`, `ink`. A cinematic hero has its own background. |
+| All | `content.design.typography` | `theme`, `editorial` for headings |
+| All | `content.design.align` | `left`, `center` |
+| `hero` | `content.layout` | `cinematic`, `split`, `centered` |
+| `hero` | `content.motion` | `orbit`, `still` |
+| `hero` | `content.focalPoint` | Integer from 0 (left or top) to 100 (right or bottom) along the cropped dimension. The default is 50. |
+| `info_blocks`, `feature_grid` | `content.columns` | Number `2`, `3` or `4`. Narrow screens can show fewer columns. |
+| `info_blocks`, `feature_grid` | `content.treatment` | `cards`, `numbered`, `lines` |
+
+Only the four shared fields belong in `content.design`. Other keys in that object cause validation errors. Keep hero and grid options directly inside `content`. To reset a field, remove it from the section you send back.
 
 When updating, omit `sections` to preserve them. To reorder or edit, send the complete array with existing section IDs, preserving all sections you want to keep. Use zero-based `orderIndex` values or omit them to use array order. A new section can omit its ID. Sending `sections: []` clears the list.
 

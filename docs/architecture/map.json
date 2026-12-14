@@ -124,6 +124,18 @@
       "src/lib/editorial/post-draft.ts",
       "src/lib/components/useEditorDraft.tsx"
     ],
+    "visualEditor": [
+      "src/lib/components/PageEditor.tsx",
+      "src/lib/components/VisualEditor.tsx",
+      "src/lib/components/VisualCanvas.tsx",
+      "src/lib/components/sectionModel.ts",
+      "src/lib/components/visual-editor.css",
+      "src/lib/components/DraftPreview.tsx",
+      "src/pages/api/admin/preview.astro",
+      "src/components/PageRenderer.astro",
+      "src/components/PageSections.astro",
+      "src/styles/page-sections.css"
+    ],
     "publicDiscovery": [
       "src/lib/astro-helpers.ts",
       "src/lib/database/navigation.ts",

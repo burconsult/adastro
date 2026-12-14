@@ -116,6 +116,8 @@
   "core.profile.success.updated": "Profil oppdatert.",
   "core.profile.success.passwordUpdated": "Passord oppdatert.",
   "core.nav.home": "Hjem",
+  "core.hero.pause": "Sett animasjonen på pause",
+  "core.hero.play": "Spill av animasjonen",
   "core.nav.articles": "Artikler",
   "core.nav.about": "Om",
   "core.nav.contact": "Kontakt",

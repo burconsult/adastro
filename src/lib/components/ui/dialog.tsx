@@ -61,7 +61,7 @@ export function Dialog({ children, open, defaultOpen, onOpenChange }: DialogProp
 
 export interface DialogTriggerProps {
   asChild?: boolean;
-  children: React.ReactElement;
+  children: React.ReactElement<{ onClick?: React.MouseEventHandler }>;
 }
 
 export function DialogTrigger({ asChild, children }: DialogTriggerProps) {
@@ -120,8 +120,12 @@ export const DialogContent = React.forwardRef<HTMLDivElement, DialogContentProps
     if (!open) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation();
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        // A media picker can open over the visual editor. Dismiss only the top dialog.
+        const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+        if (contentRef.current !== dialogs[dialogs.length - 1]) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
         setOpen(false);
       }
     };
@@ -188,7 +192,7 @@ export function DialogDescription({ children, className }: { children: ReactNode
 }
 
 export interface DialogCloseProps {
-  children: React.ReactElement;
+  children: React.ReactElement<{ onClick?: React.MouseEventHandler }>;
 }
 
 export function DialogClose({ children }: DialogCloseProps) {

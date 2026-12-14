@@ -70,6 +70,47 @@ describe('MCP publishing', () => {
     }
   });
 
+  it('publishes visual options in both page schemas and checks them before saving an edit', async () => {
+    vi.spyOn(PageRepository.prototype, 'findByIdWithRelations').mockResolvedValue(page);
+    const save = vi.spyOn(PageRepository.prototype, 'updateWithSections').mockResolvedValue(page);
+    const server = await createAdAstroMcpServer(createDefaultAdAstroMcpToolDeps(), {
+      resolveFeatureToolSets: async () => []
+    });
+    const [local, remote] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 'visual-page-test', version: '1' });
+    await server.connect(remote);
+    await client.connect(local);
+    try {
+      const { tools } = await client.listTools();
+      for (const name of ['page_create', 'page_update']) {
+        const schema = JSON.stringify(tools.find(tool => tool.name === name)?.inputSchema);
+        for (const field of ['design', 'spacing', 'surface', 'typography', 'align', 'layout', 'motion', 'focalPoint', 'columns', 'treatment']) {
+          expect(schema).toContain(`"${field}"`);
+        }
+      }
+      const update = (sections: unknown[]) => client.callTool({ name: 'page_update', arguments: { id, sections } });
+      const hero = {
+        type: 'hero', content: {
+          heading: 'In orbit', layout: 'cinematic', motion: 'orbit', focalPoint: 0,
+          design: { typography: 'editorial', align: 'left', spacing: 'generous' }
+        }
+      };
+      const grid = {
+        type: 'feature_grid', content: { columns: 4, treatment: 'lines', design: { surface: 'tint' } }
+      };
+      expect((await update([hero, grid])).isError).toBeFalsy();
+      expect(save).toHaveBeenCalledWith(id, expect.objectContaining({ template: 'landing' }),
+        [{ ...hero, orderIndex: 0 }, { ...grid, orderIndex: 1 }], expect.anything());
+      expect((await update([{ type: 'hero', content: { focalPoint: 101 } }])).isError).toBe(true);
+      expect((await update([{ type: 'info_blocks', content: { columns: '3' } }])).isError).toBe(true);
+      expect((await update([{ type: 'cta', content: { design: { css: 'color:red' } } }])).isError).toBe(true);
+      expect(save).toHaveBeenCalledTimes(1);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+
   it('keeps omitted sections, infers a visible layout when adding them, and passes the revision timestamp through', async () => {
     const tools = createDefaultAdAstroMcpToolDeps();
     vi.spyOn(PageRepository.prototype, 'findByIdWithRelations').mockResolvedValue(page);

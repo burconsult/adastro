@@ -45,6 +45,26 @@ describe('admin page writes', () => {
     );
   });
 
+  it('preserves visual fields and media metadata on admin create and update', async () => {
+    const design = { spacing: 'compact', surface: 'ink', typography: 'theme', align: 'center' };
+    const sections = [
+      { type: 'hero', content: { layout: 'split', motion: 'still', focalPoint: 100, mediaId: 'asset', design } },
+      { type: 'info_blocks', content: { treatment: 'numbered', columns: 2, items: [{ title: 'Intro' }], design } },
+      { type: 'feature_grid', content: { treatment: 'cards', columns: 3, design } },
+      { type: 'rich_text', content: { bodyHtml: '<p>Hello</p>', design } },
+      { type: 'image', content: { imageUrl: '/lake.webp', design } },
+      { type: 'video', content: { sourceType: 'file', sourceUrl: '/lake.mp4', design } },
+      { type: 'cta', content: { heading: 'Read more', design } }
+    ];
+    const expected = sections.map((section, orderIndex) => ({ ...section, orderIndex }));
+    const response = await POST(context({ title: 'Lake', slug: 'lake', sections }, 'POST'));
+    expect(response.status).toBe(201);
+    expect(mocks.createWithSections.mock.calls[0][1]).toEqual(expected);
+    const update = await PUT(context({ sections }));
+    expect(update.status).toBe(200);
+    expect(mocks.updateWithSections.mock.calls[0][2]).toEqual(expected);
+  });
+
   it('rejects the retired content template before creating a page', async () => {
     const response = await POST(context({
       title: 'About', slug: 'about', template: 'content', sections: [{ type: 'hero' }]
@@ -60,6 +80,17 @@ describe('admin page writes', () => {
     { sections: [{ type: 'made_up' }] },
     { sections: [{ type: 'feature_grid', content: { items: 'not an array' } }] },
     { sections: [{ type: 'hero', content: { primaryCtaHref: 'javascript:invalid' } }] },
+    { sections: [{ type: 'hero', content: { layout: 'not-a-layout' } }] },
+    { sections: [{ type: 'hero', content: { motion: 'autoplay' } }] },
+    { sections: [{ type: 'hero', content: { focalPoint: -1 } }] },
+    { sections: [{ type: 'hero', content: { focalPoint: 50.5 } }] },
+    { sections: [{ type: 'info_blocks', content: { treatment: 'tiles' } }] },
+    { sections: [{ type: 'feature_grid', content: { columns: 5 } }] },
+    { sections: [{ type: 'rich_text', content: { design: { typography: 'custom' } } }] },
+    { sections: [{ type: 'image', content: { design: { spacing: '10px' } } }] },
+    { sections: [{ type: 'video', content: { design: { surface: '#fff' } } }] },
+    { sections: [{ type: 'cta', content: { design: { align: 'justify' } } }] },
+    { sections: [{ type: 'cta', content: { design: { style: 'display:none' } } }] },
     { blocks: {} },
     { expectedUpdatedAt: 'yesterday' }
   ])('rejects malformed input without an audit entry: %o', async (data) => {

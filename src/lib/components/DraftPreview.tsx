@@ -1,8 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Dialog, DialogContent } from './ui/dialog';
 
-const widths = { Desktop: 1280, Tablet: 768, Phone: 390 };
+export const widths = { Desktop: 1280, Tablet: 768, Phone: 390 };
 type Size = keyof typeof widths;
+
+export async function renderDraft(body: string, signal: AbortSignal) {
+  const response = await fetch('/api/admin/preview', {
+    method: 'POST', cache: 'no-store', redirect: 'error',
+    headers: { 'Content-Type': 'application/json' }, body, signal
+  });
+  if (!response.ok || response.headers.get('X-AdAstro-Preview') !== '1') {
+    const failure = await response.json().catch(() => null);
+    throw new Error(failure?.error || 'Preview unavailable. Check your sign-in and try again.');
+  }
+  return response.text();
+}
 
 export function DraftPreview({ kind, payload }: {
   kind: 'page' | 'post';
@@ -36,16 +48,7 @@ export function DraftPreview({ kind, payload }: {
     setHtml('');
     setError('');
     try {
-      const response = await fetch('/api/admin/preview', {
-        method: 'POST', cache: 'no-store', redirect: 'error',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind, payload }), signal: controller.signal
-      });
-      if (!response.ok || response.headers.get('X-AdAstro-Preview') !== '1') {
-        const failure = await response.json().catch(() => null);
-        throw new Error(failure?.error || 'Preview unavailable. Check your sign-in and try again.');
-      }
-      const documentHtml = await response.text();
+      const documentHtml = await renderDraft(JSON.stringify({ kind, payload }), controller.signal);
       if (!controller.signal.aborted) setHtml(documentHtml);
     } catch (err) {
       if (!controller.signal.aborted) setError(err instanceof Error ? err.message : 'Could not load preview.');

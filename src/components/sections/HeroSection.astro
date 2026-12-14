@@ -1,9 +1,10 @@
 ---
 import ResponsiveImage from "@/components/ResponsiveImage.astro";
+import { getLocaleMessages, t } from "@/lib/i18n/runtime";
 import { applyArticleBasePathToHref } from "@/lib/routing/articles";
 import { localizeHref } from "@/lib/i18n/locales";
 
-const { content = {}, priority = true } = Astro.props as { content?: Record<string, any>; priority?: boolean };
+const { content = {}, priority = true } = Astro.props as { content?: Record<string, any>; priority?: boolean; home?: boolean };
 const articleBasePath = typeof Astro.props.articleBasePath === 'string' ? Astro.props.articleBasePath : undefined;
 const localePrefix = typeof Astro.locals.locale === 'string' ? Astro.locals.locale : undefined;
 const label = typeof content.label === 'string' ? content.label : '';
@@ -31,72 +32,81 @@ const imageUrl = typeof content.imageUrl === 'string' ? content.imageUrl : '';
 const imageAlt = typeof content.imageAlt === 'string' ? content.imageAlt : 'Hero image';
 const imageWidth = Number.isSafeInteger(Number(content.imageWidth)) && Number(content.imageWidth) > 0 ? Number(content.imageWidth) : 1440;
 const imageHeight = Number.isSafeInteger(Number(content.imageHeight)) && Number(content.imageHeight) > 0 ? Number(content.imageHeight) : 900;
+const isHome = Astro.props.home === true;
+const layout = content.layout || (isHome ? 'cinematic' : imageUrl ? 'split' : 'centered');
+const animate = content.motion ? content.motion === 'orbit' : isHome && layout === 'cinematic';
+const focal = Number.isInteger(content.focalPoint) ? Math.max(0, Math.min(100, content.focalPoint)) : 50;
+const artSize = layout === 'cinematic' ? '100vw' : '(max-width: 800px) 100vw, 600px';
+const messages = getLocaleMessages(localePrefix || 'en');
+const pauseLabel = t(messages, 'core.hero.pause', 'Pause motion');
+const playLabel = t(messages, 'core.hero.play', 'Play motion');
 ---
 
-<section class="relative overflow-hidden">
-  <div
-    class="pointer-events-none rounded-full bg-gradient-to-br from-primary/20 via-background to-transparent blur-3xl"
-    style="position:absolute;top:-8rem;left:0;width:22.5rem;height:22.5rem;"
-    aria-hidden="true"
-  ></div>
-  <div
-    class="pointer-events-none rounded-full bg-gradient-to-tr from-accent/30 via-background to-transparent blur-3xl"
-    style="position:absolute;right:0;bottom:-8rem;width:22.5rem;height:22.5rem;"
-    aria-hidden="true"
-  ></div>
-  <div class="relative mx-auto max-w-5xl px-6 py-20 sm:px-8">
-    <div class="space-y-6 text-center">
-      {label && (
-        <span class="text-xs font-semibold uppercase tracking-[0.35em] text-primary">
-          {label}
-        </span>
-      )}
-      {heading && (
-        <h1 class="text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">
-          {heading}
-        </h1>
-      )}
-      {subheading && (
-        <p class="mx-auto max-w-3xl text-base text-muted-foreground sm:text-lg">
-          {subheading}
-        </p>
-      )}
-      {(primaryLabel || secondaryLabel) && (
-        <div class="flex flex-col items-center justify-center gap-3 sm:flex-row">
+<section class="page-hero" data-layout={layout} data-image={imageUrl ? 'yes' : 'no'}
+  style={`--hero-focus:${focal}%`}>
+  {animate && (
+    <label class="orbit-control">
+      <input type="checkbox" />
+      <svg class="orbit-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zm8 0h4v16h-4z" /></svg>
+      <svg class="orbit-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3l15 9-15 9z" /></svg>
+      <span class="orbit-pause">{pauseLabel}</span><span class="orbit-play">{playLabel}</span>
+    </label>
+  )}
+  <div class="hero-inner">
+    <div class="hero-copy">
+      {label && <span class="hero-kicker" data-edit="label">{label}</span>}
+      {heading && <h1 data-edit="heading">{heading}</h1>}
+      {subheading && <p data-edit="subheading">{subheading}</p>}
+      {(primaryLabel && primaryHref || secondaryLabel && secondaryHref) && (
+        <div class="hero-actions">
           {primaryLabel && primaryHref && (
-            <a
-              href={primaryHref}
-              class="inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90"
-            >
-              {primaryLabel}
+            <a class="hero-primary" href={primaryHref}><span data-edit="primaryCtaLabel">{primaryLabel}</span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
             </a>
           )}
-          {secondaryLabel && secondaryHref && (
-            <a
-              href={secondaryHref}
-              class="inline-flex items-center justify-center rounded-full border border-border px-6 py-3 text-sm font-semibold text-foreground transition hover:border-foreground"
-            >
-              {secondaryLabel}
-            </a>
-          )}
-        </div>
-      )}
-      {imageUrl && (
-        <div
-          class="mx-auto mt-8 w-full max-w-2xl overflow-hidden rounded-3xl border border-border/70 bg-background/70 shadow-xl"
-          style={`aspect-ratio: ${imageWidth} / ${imageHeight};`}
-        >
-          <ResponsiveImage
-            src={imageUrl}
-            alt={imageAlt}
-            width={imageWidth}
-            height={imageHeight}
-            class="h-full w-full object-cover"
-            priority={priority}
-            sizes="(max-width: 640px) calc(100vw - 3rem), (max-width: 736px) calc(100vw - 4rem), 42rem"
-          />
+          {secondaryLabel && secondaryHref && <a class="hero-secondary" href={secondaryHref} data-edit="secondaryCtaLabel">{secondaryLabel}</a>}
         </div>
       )}
     </div>
+    {(imageUrl || layout === 'cinematic' || animate) && (
+      <div class="hero-art">
+        {imageUrl && (
+          <ResponsiveImage src={imageUrl} alt={imageAlt} width={imageWidth} height={imageHeight}
+            priority={priority} sizes={artSize} class="hero-picture" />
+        )}
+        {animate && (
+          <adastro-sky class="hero-sky" aria-hidden="true">
+            {Array.from({ length: 22 }, (_, i) => (
+              <i style={`left:${(i*37+7)%97}%;top:${(i*23+13)%89}%;--glint:${i%5===0?12:3+i%4}px;animation-delay:-${(i*71)%55/10}s`} />
+            ))}
+            <b></b><b></b><b></b>
+          </adastro-sky>
+        )}
+      </div>
+    )}
   </div>
 </section>
+
+<script>
+  // The CSS and pause control also work with scripts disabled.
+  if ('IntersectionObserver' in window && !customElements.get('adastro-sky')) {
+    customElements.define('adastro-sky', class extends HTMLElement {
+      private visible = false;
+      private sync = () => this.toggleAttribute('data-paused', document.hidden || !this.visible);
+      private observer = new IntersectionObserver(([entry]) => {
+        this.visible = entry.isIntersecting;
+        this.sync();
+      });
+
+      connectedCallback() {
+        this.observer.observe(this);
+        document.addEventListener('visibilitychange', this.sync);
+      }
+
+      disconnectedCallback() {
+        this.observer.disconnect();
+        document.removeEventListener('visibilitychange', this.sync);
+      }
+    });
+  }
+</script>

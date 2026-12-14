@@ -19,38 +19,91 @@ const ctaHref = rawCtaHref
   : '';
 ---
 
-{embedded ? (
-  <div class="mt-12">
-    <div class="surface-cta surface-reveal">
-      <div class="space-y-4 text-center">
-        {heading && <h2 class="surface-cta-heading">{heading}</h2>}
-        {body && <p class="surface-cta-body">{body}</p>}
-        {ctaLabel && ctaHref && (
-          <a
-            href={ctaHref}
-            class="btn btn-primary mt-2"
-          >
-            {ctaLabel}
-          </a>
-        )}
-      </div>
+<section class:list={['invitation', { embedded }]}>
+  <div class="panel">
+    <svg class="orbits" aria-hidden="true" viewBox="0 0 500 500" fill="none" stroke="currentColor">
+      {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+        <ellipse cx="250" cy="250" rx={90 + i * 18} ry="237" transform={'rotate(' + (18 + i * 7) + ' 250 250)'} />
+      ))}
+      <path fill="currentColor" d="M127 49Q127 79 157 79Q127 79 127 109Q127 79 97 79Q127 79 127 49Z" />
+    </svg>
+    <div class="message">
+      {heading && <h2 data-edit="heading">{heading}</h2>}
+      {body && <p data-edit="body">{body}</p>}
+      {ctaLabel && ctaHref && (
+        <a href={ctaHref}>
+          <span data-edit="ctaLabel">{ctaLabel}</span>
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 12h16m-7-7 7 7-7 7" />
+          </svg>
+        </a>
+      )}
     </div>
   </div>
-) : (
-  <section class="mx-auto max-w-6xl px-6 py-16 sm:px-8">
-    <div class="surface-cta surface-reveal">
-      <div class="space-y-4 text-center">
-        {heading && <h2 class="surface-cta-heading">{heading}</h2>}
-        {body && <p class="surface-cta-body">{body}</p>}
-        {ctaLabel && ctaHref && (
-          <a
-            href={ctaHref}
-            class="btn btn-primary mt-2"
-          >
-            {ctaLabel}
-          </a>
-        )}
-      </div>
-    </div>
-  </section>
-)}
+</section>
+
+<style>
+  .invitation {
+    container-type: inline-size;
+    max-width: 72rem;
+    margin-inline: auto;
+    padding: var(--band-space, clamp(3.5rem, 6vw, 6rem)) clamp(1.25rem, 4vw, 3rem);
+    overflow-wrap: anywhere;
+  }
+  .invitation.embedded { margin-top: 3rem; padding: 0; text-align: center; }
+  .panel {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: calc(var(--radius-lg) * 2);
+    border: 1px solid hsl(var(--primary) / .17);
+    padding: clamp(2.25rem, 6cqi, 4.5rem) clamp(1.5rem, 6cqi, 4.5rem);
+    background: radial-gradient(ellipse at bottom right, hsl(var(--primary) / .16), transparent 65%), hsl(var(--primary) / .055);
+  }
+  .orbits {
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+    width: max(47%, 21rem);
+    right: -9%;
+    top: 50%;
+    transform: translateY(-50%);
+    color: hsl(var(--primary) / .42);
+    mask-image: linear-gradient(90deg, transparent, black 60%);
+  }
+  .message { max-width: 38rem; }
+  h2 {
+    margin: 0;
+    color: inherit;
+    font-size: clamp(2rem, 4cqi, 3rem);
+    line-height: 1.1;
+    letter-spacing: -.035em;
+    text-wrap: balance;
+  }
+  p { margin: 0; max-width: 32rem; line-height: 1.7; color: hsl(var(--muted-foreground)); text-wrap: pretty; }
+  h2 + p { margin-top: 1.125rem; }
+  a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    max-width: 100%;
+    gap: .8rem;
+    padding: .75rem 1.4rem;
+    min-height: 3rem;
+    border-radius: var(--radius-pill);
+    font-size: .94rem;
+    font-weight: 600;
+    text-decoration: none;
+    background: hsl(var(--primary));
+    color: hsl(var(--primary-foreground));
+  }
+  a:not(:first-child) { margin-top: 1.75rem; }
+  a svg { flex: none; }
+  a:hover { text-decoration: underline; text-underline-offset: .25em; }
+  a:focus-visible { outline: 3px solid hsl(var(--foreground)); outline-offset: 4px; }
+  .embedded :is(.message, p), :global(.page-band[data-align=center]) :is(.message, p) { margin-inline: auto; }
+  .embedded .orbits, :global(.page-band[data-align=center]) .orbits { opacity: .34; }
+  @container (max-width: 52rem) {
+    .orbits { opacity: .3; right: -10rem; }
+  }
+</style>

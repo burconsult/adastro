@@ -2,6 +2,8 @@
 
 This is the canonical install document for the current AdAstro release line.
 
+Use Node.js 22.23.4 or newer in the 22.x line for local and hosted builds. Run `npm ci` after updating the checkout.
+
 Use this file as your source of truth during setup. The `/setup` wizard is a guided assistant, but some tasks must still be done in Supabase/Vercel/Netlify dashboards.
 
 ## Installation Philosophy
@@ -175,6 +177,10 @@ Use setup wizard (or admin settings) to set:
 
 This protects slug compatibility for imported WordPress content and ensures required localized system pages are provisioned immediately for every activated locale.
 
+To change a running site, go to **Settings → Content Settings → Articles Base Path**, enter a single path segment such as `articles`, and save. The editable archive can keep the internal slug `blog`. Use `/blog` in navigation and section buttons to track the configured public path. Check a localized archive, pagination and a post after saving.
+
+Fresh installs default to `blog` and `segment`. Settings resets, repeat seeding and setup runs that omit these fields keep existing choices. A full database reset erases all stored settings. The automatic migration runner skips optional Norwegian content imports `002` and `003`, which replace localized content and menu choices. See the [SQL layout](docs/database-sql-layout.md) before running them manually.
+
 ### 9) Final Smoke Test
 
 1. Login works at `/{default-locale}/auth/login` and unprefixed auth entrypoints resolve correctly.
@@ -235,6 +241,8 @@ flowchart TD
 ```
 
 ## Upgrading an existing site
+
+Sites already through migration `015` need no new database migration for the visual editor or article routing fixes. Design options are stored in page section content. Check existing homepage layouts after deploying. Set the first hero to **Split** and motion to **Still** if you prefer a static layout.
 
 Use the numbered upgrades in `infra/supabase/migrations/` on an existing database. Reserve `000_core.sql` for fresh installations. Keep a backup and test against a separate staging project before updating production.
 
