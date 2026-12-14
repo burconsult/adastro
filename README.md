@@ -7,12 +7,21 @@ AdAstro pairs Astro + React with Supabase Auth, Postgres, and Storage to deliver
 - **Supabase Auth roles** – app metadata roles (`admin`/`author`/`reader`) with fail-closed reader fallback and explicit author provisioning.
 - **Social login + step-up auth** – GitHub, Google, and Microsoft login via Supabase plus optional TOTP MFA for sensitive account actions.
 - **Admin workspace** – React components power Astro SSR routes under `src/pages/admin/*`.
-- **Pages system** – editable pages with reusable section layouts and SEO metadata.
+- **Page editing** – use EditorJS for classic pages or combine seven section types on home, landing and blog pages. Saving or restoring a page records the page, its sections and a history entry together.
+- **Public archives** – article lists, author pages, categories, tags and search use the configured page size. Published articles appear newest first within each language.
 - **Media pipeline** – upload + CDN-aware delivery with manual AI alt-text generation for uploaded images and prompt-derived alt text for AI-generated images.
 - **AI editorial assist** – post editor draft suggestions, warning-only editorial QA, AI SEO, featured images, and locale-aware narration.
 - **SEO + performance** – JSON‑LD, OG metadata, fast SSR, and PageSpeed-friendly defaults.
 - **Locale-first routing** – locale-prefixed public URLs (`/{locale}/...`) with locale-scoped post/page slugs.
 - **Bundled modular features** – AI, comments, and newsletter ship in the repo but stay disabled until enabled.
+
+## Editing and publishing
+
+- Use **Preview draft** to see unsaved posts and pages with the active theme at desktop, tablet and phone widths. Preview uses the public rendering components. Comments, scripts, forms and embeds stay inactive. Only a signed-in editor can request a preview.
+- Both editors keep a recovery copy in this browser after a short pause. A prompt offers recovery or discard when you reopen the editor. The copy belongs to the current account, item and language. Use **Save Draft** to keep work on the server or switch devices. On shared computers, save or discard local work before signing out.
+- In a page section, select an existing image, video or poster from the media library or enter a URL. **Duplicate** copies the section. **Undo removal** puts the last removed section back in its original position.
+- To update a published article later, edit it and choose **Schedule Update**. Times use your browser’s local time zone. The current version stays online with its original publication date and URL. Each post can have one pending update. Use **Load scheduled update** to edit or reschedule it, or **Cancel scheduled update** to discard it.
+- If someone changes the live post or the scheduling account loses publishing access, the update pauses for review. Reload the post, check the queued copy against the latest version, and reschedule. Check media and taxonomy links if any were deleted. Make author, slug and language changes separately.
 
 ## Deploy
 
@@ -26,6 +35,8 @@ For Netlify or other providers, the app can build against either hosted adapter:
 - Optionally set `ASTRO_ADAPTER=netlify` to force Netlify mode explicitly.
 - `netlify.toml` mirrors the static header policy that `vercel.json` already defines for Vercel.
 - Netlify-specific tuning keeps shared HTML on Durable Cache, allowlists Supabase-hosted remote images for `/.netlify/images`, and skips preview builds for docs/tests/local-only changes.
+
+**Upgrading from 1.6?** Apply the [three database migrations](INSTALLATION.md#upgrading-an-existing-site) before deploying. A fresh installation uses the consolidated core schema.
 
 ## Setup Wizard
 - Open `/setup` to run the in-app **AdAstro - The Lightspeed CMS** setup wizard.
@@ -121,7 +132,7 @@ Locale settings:
 | `npm run verify:netlify` | Run tests and a Netlify-targeted production build |
 | `npm run smoke:hosted` | Run lightweight hosted smoke checks against `BASE_URL` |
 | `npm run verify:quick` | Fast local validation (core DB + targeted tests) |
-| `npm run verify:full` | Full local validation (core+seed DB + full tests + build) |
+| `npm run verify:full` | Local reset, seed, database rollback checks, full tests and build |
 
 ### Netlify CLI Workflow
 Use a linked Netlify repo for low-cost preview validation:
@@ -163,7 +174,9 @@ AdAstro is currently maintained by a single developer. The codebase has automate
 AdAstro includes a built-in **remote MCP server** at `/mcp` for AI tools that support MCP over HTTP.
 
 - Enable it by setting `MCP_SERVER_TOKEN` and redeploying.
-- It always exposes core publishing/admin tools (posts, pages, media, settings, analytics summary).
+- The token grants publishing and settings access. Share it only with trusted server-side clients.
+- Use `adastro_status` to check languages. Pass the locale when reading a translation and the last `updatedAt` as `expectedUpdatedAt` when updating a page or post.
+- The page tools describe supported section fields. Creating a page with sections and no template selects the landing layout.
 - Active modular features can register additional MCP tools (for example AI post image/audio generation and comments moderation).
 - Inactive features do not expose MCP tools.
 - It does not expose arbitrary SQL.

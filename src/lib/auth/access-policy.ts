@@ -72,6 +72,15 @@ export function canRoleAccessAdminPath(role: unknown, pathname: string): boolean
   ));
 }
 
+// A missing author ID would remove the author filter on server-rendered listings.
+// Keep role-only redirect decisions separate from the authenticated request gate.
+export function canUserAccessAdminPath(user: { role?: string; authorId?: string }, pathname: string): boolean {
+  if (!canRoleAccessAdminPath(user.role, pathname)) return false;
+  return !pathname.startsWith(ADMIN_ALLOWED_PATH_PREFIX)
+    || normalizeAppUserRole(user.role) !== 'author'
+    || Boolean(user.authorId?.trim());
+}
+
 export function resolveRoleSafeRedirect(role: unknown, requestedPath: unknown, options?: AppPathOptions): string {
   const fallback = defaultPathForRole(role, options);
   const sanitized = sanitizeRedirectPath(requestedPath, fallback);

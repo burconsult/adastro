@@ -6,7 +6,7 @@ import ThemeInitScript from "@/components/ThemeInitScript.astro";
 import AuthHashRecoveryScript from "@/components/AuthHashRecoveryScript.astro";
 import ToastHost from "@/lib/components/ui/ToastHost.tsx";
 import FooterNewsletterSlot from "@/lib/components/FooterNewsletterSlot";
-import { getPublishedPages } from "@/lib/astro-helpers";
+import { getNavigationPageTitles } from "@/lib/database/navigation";
 import { isFeatureActive } from "@/lib/features/state";
 import { authService } from "@/lib/auth/auth-helpers";
 import { getSiteContentRouting, getSiteCustomScripts, getSiteExternalAnalytics, getSiteIdentity, getSiteLocaleConfig, getSiteNavigation, getSiteSeoDefaults, getSiteSocialProfiles, getSiteTheme } from "@/lib/site-config";
@@ -35,6 +35,7 @@ type Props = {
   xDefaultHref?: string;
   hideFooterNewsletter?: boolean;
   enableToastHost?: boolean;
+  preview?: boolean;
 }
 
 const siteLocaleConfig = await getSiteLocaleConfig();
@@ -63,7 +64,8 @@ const {
   localeSwitcherFallbacks,
   xDefaultHref,
   hideFooterNewsletter = false,
-  enableToastHost = false
+  enableToastHost = false,
+  preview = false
 } = Astro.props as Props;
 const showFooterNewsletter = !hideFooterNewsletter && await isFeatureActive('newsletter');
 const localizedPathname = typeof Astro.locals.localizedPath === 'string'
@@ -72,27 +74,18 @@ const localizedPathname = typeof Astro.locals.localizedPath === 'string'
 const requestPathname = typeof Astro.locals.requestPathname === 'string'
   ? Astro.locals.requestPathname
   : Astro.url.pathname;
-const injectExternalAnalytics = shouldRenderExternalAnalytics(localizedPathname);
+const injectExternalAnalytics = !preview && shouldRenderExternalAnalytics(localizedPathname);
 const localeMessages = getLocaleMessages(currentLocale);
 const defaultLocaleMessages = currentLocale === siteLocaleConfig.defaultLocale
   ? localeMessages
   : getLocaleMessages(siteLocaleConfig.defaultLocale);
 const LOCALIZED_HREF_SKIP_PREFIXES = ['/admin', '/api', '/setup', '/mcp', '/_astro', '/images', '/scripts', '/favicon'];
 const localizeSiteHref = (href: string) => localizeHref(href, currentLocale, { skipPrefixes: LOCALIZED_HREF_SKIP_PREFIXES });
-const localizedPages = await getPublishedPages(currentLocale);
-const defaultLocalePages = currentLocale === siteLocaleConfig.defaultLocale
-  ? localizedPages
-  : await getPublishedPages(siteLocaleConfig.defaultLocale);
-const localizedPageTitlesBySlug = new Map<string, string>();
-const defaultLocalePageTitlesBySlug = new Map<string, string>();
-defaultLocalePages.forEach((page) => {
-  const normalizedSlug = page.slug.toLowerCase();
-  defaultLocalePageTitlesBySlug.set(normalizedSlug, page.title);
-  localizedPageTitlesBySlug.set(normalizedSlug, page.title);
-});
-localizedPages.forEach((page) => {
-  localizedPageTitlesBySlug.set(page.slug.toLowerCase(), page.title);
-});
+const { localizedPageTitlesBySlug, defaultLocalePageTitlesBySlug } = await getNavigationPageTitles(
+  [...siteNavigation.topLinks, ...siteNavigation.bottomLinks, ...siteNavigation.footerLinks],
+  currentLocale,
+  siteLocaleConfig.defaultLocale
+);
 const coreArticleHref = `/${siteContentRouting.articleBasePath}`;
 const defaultLocaleCoreNavTokens = new Set([
   t(defaultLocaleMessages, 'core.nav.home', 'Home').trim().toLowerCase(),
@@ -435,6 +428,9 @@ const localeNotice = localeNoticeCode === 'post-unavailable'
 >
   <head>
     <meta charset="utf-8" />
+    {preview && <meta name="robots" content="noindex,nofollow" />}
+    {preview && <meta name="referrer" content="no-referrer" />}
+    {preview && <meta http-equiv="Content-Security-Policy" content="script-src 'none'; form-action 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'" />}
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="/favicon.svg" />
     <meta name="generator" content={Astro.generator} />
@@ -463,12 +459,12 @@ const localeNotice = localeNoticeCode === 'post-unavailable'
     ))}
     <link rel="alternate" hreflang="x-default" href={resolvedXDefaultHref} />
     <link rel="alternate" type="application/rss+xml" title={`${siteIdentity.title} RSS`} href="/rss.xml" />
-    <script type="application/ld+json" set:html={websiteStructuredData}></script>
+    <script type="application/ld+json" set:html={websiteStructuredData.replace(/</g, '\\u003c')}></script>
     {organizationStructuredData && (
-      <script type="application/ld+json" set:html={organizationStructuredData}></script>
+      <script type="application/ld+json" set:html={organizationStructuredData.replace(/</g, '\\u003c')}></script>
     )}
     {navigationStructuredData && (
-      <script type="application/ld+json" set:html={navigationStructuredData}></script>
+      <script type="application/ld+json" set:html={navigationStructuredData.replace(/</g, '\\u003c')}></script>
     )}
     <ThemeInitScript
       themeStylesheetUrls={themeStylesheetAssetMap}
@@ -482,9 +478,9 @@ const localeNotice = localeNoticeCode === 'post-unavailable'
     {activeThemeFontStylesheetUrl && <link rel="stylesheet" href={activeThemeFontStylesheetUrl} data-theme-asset="theme-font" />}
     <AuthHashRecoveryScript />
     {injectExternalAnalytics && siteExternalAnalytics.headHtml.trim().length > 0 && <Fragment set:html={siteExternalAnalytics.headHtml} />}
-    {siteCustomScripts.headHtml.trim().length > 0 && <Fragment set:html={siteCustomScripts.headHtml} />}
+    {!preview && siteCustomScripts.headHtml.trim().length > 0 && <Fragment set:html={siteCustomScripts.headHtml} />}
   </head>
-  <body class="min-h-full bg-background text-foreground">
+  <body inert={preview} class="min-h-full bg-background text-foreground">
     <div class="h-1 w-full brand-gradient"></div>
     <header class="sticky top-0 z-40 border-b bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 p-4">
@@ -625,7 +621,7 @@ const localeNotice = localeNoticeCode === 'post-unavailable'
       </div>
     </footer>
     {enableToastHost && <ToastHost client:load />}
-    <PageViewTracker />
-    {siteCustomScripts.footerHtml.trim().length > 0 && <Fragment set:html={siteCustomScripts.footerHtml} />}
+    {!preview && <PageViewTracker />}
+    {!preview && siteCustomScripts.footerHtml.trim().length > 0 && <Fragment set:html={siteCustomScripts.footerHtml} />}
   </body>
 </html>

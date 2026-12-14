@@ -28,6 +28,7 @@ Invariant:
 - `POST /api/setup/complete`: validates blockers and sets `setup.completed`.
 
 Invariant:
+- Status, automation and completion use `src/lib/setup/core-schema.ts`. Its read-only probe checks the required tables and resolves the signatures of the page writer, revision writer and worker.
 - `/api/setup/complete` is the only path that should flip setup gate to complete.
 - `/setup` availability after completion is controlled by `setup.allowReentry`.
 
@@ -84,6 +85,20 @@ Invariants:
 - Core tool registration is owned by `src/lib/mcp/server.ts`; route only handles auth + transport lifecycle.
 - Feature tool registration is delegated through feature server extensions (`server.mcp`) and must remain gated by feature activation.
 
+### Editing content
+
+- `post_get` and `page_get` resolve slugs in the requested locale or the configured site default. On ID-based reads and updates the optional locale must match the stored content.
+- The admin UI and MCP can send `expectedUpdatedAt` with edits. Reject stale updates and reload the current content before trying again.
+- `src/lib/pages/sections.ts` defines the template names, section shapes and URL checks used by the page editor API, preview and MCP. Use `sections: []` to clear the list. Omission preserves existing sections.
+- See the [MCP authoring guide](../mcp-server.md#editing-pages-and-posts) for examples.
+
+### Draft previews and scheduled updates
+
+- `POST /api/admin/preview` accepts JSON with a `kind` of `post` or `page` and the current editor `payload`. It returns private HTML with `X-AdAstro-Preview: 1` and `Cache-Control: no-store`. The editor loads it in a sandboxed frame without scripts. Admins can preview both kinds. Authors with a linked profile can preview their own posts.
+- The admin post editor uses `/api/admin/posts/{id}/revision`. GET returns queue metadata. Request `?load=1&expectedRevisionId=…` to retrieve a copy with current media and taxonomy references. PUT accepts `payload`, `scheduledFor` and `expectedRevisionId` (null for a first schedule). Include the live post’s `updatedAt` in the payload. DELETE requires the current `expectedRevisionId`. A conflicting change returns HTTP 409.
+- The editor stores a local copy keyed by account, kind, item, source translation and locale. Browser storage is local to the device and accessible to scripts on the same origin. Recovery never publishes a post. The original server timestamp guards subsequent saves from a stale editor tab.
+- Use the revision route for a future change to an already published article. Directly changing a live post to scheduled status is rejected, including through MCP. First publications keep using the existing scheduled posts queue.
+
 ## 4. Routing Contract
 
 Content routing settings:
@@ -104,6 +119,12 @@ Invariants:
 - Public GET/HEAD requests must resolve to locale-prefixed URLs (`/{locale}/...`) unless on explicit bypass surfaces (`/admin`, `/api`, `/auth`, `/setup`, `/mcp`, static assets, protected profile route).
 - Slug uniqueness is locale-scoped for posts/pages (`UNIQUE (locale, slug)`).
 - Locale-aware metadata output must include deterministic canonical + hreflang alternates.
+
+### Public archives and search
+
+The article index uses the configured base path with a `/page/2` suffix. Author, tag, category and search pages use `?page=2` and search links preserve `q`. All use `content.postsPerPage` and filter by the current locale. Invalid page numbers and requests beyond the last page return HTTP 404.
+
+Search trims the query, requires at least two characters and uses at most 100. It matches literal text case-insensitively in the title, excerpt and stored article body, so HTML markup can also match. Results use publication date descending, then creation date and ID for stable ordering.
 
 ## 4.1 Locale Pack Contract
 

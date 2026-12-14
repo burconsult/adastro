@@ -9,6 +9,11 @@ import {
   type ArticlePermalinkStyle
 } from '../routing/articles.js';
 
+export type SitemapPost = Pick<BlogPost, 'slug' | 'publishedAt' | 'createdAt' | 'updatedAt' | 'status'> & {
+  categories: { slug: string }[];
+  tags: { slug: string }[];
+};
+
 export class SitemapGenerator {
   private siteUrl: string;
   private articleBasePath: string;
@@ -32,7 +37,7 @@ export class SitemapGenerator {
     return this.generateXML(entries);
   }
 
-  collectEntries(posts: BlogPost[], staticPages: SitemapEntry[] = []): SitemapEntry[] {
+  collectEntries(posts: SitemapPost[], staticPages: SitemapEntry[] = []): SitemapEntry[] {
     const entries: SitemapEntry[] = [];
 
     // Add static pages
@@ -40,7 +45,7 @@ export class SitemapGenerator {
 
     // Add blog posts
     posts.forEach(post => {
-      if (post.status === 'published' && post.publishedAt) {
+      if (post.status === 'published') {
         const postPath = buildArticlePostPath(post.slug, post.publishedAt || post.createdAt, {
           basePath: this.articleBasePath,
           permalinkStyle: this.articlePermalinkStyle,

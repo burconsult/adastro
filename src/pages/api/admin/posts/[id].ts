@@ -3,6 +3,7 @@ import { PostRepository, type UpdatePost } from '@/lib/database/repositories/pos
 import { requireAuthor } from '@/lib/auth/auth-helpers';
 import { editorJsToHtml, normalizeEditorJsData } from '@/lib/editorjs';
 import { recordAuditEvent } from '@/lib/audit';
+import { postEditConditions, postEditError } from '@/lib/editorial/post-write';
 
 const resolvePostAction = (previousStatus: string, nextStatus: string): string => {
   if (nextStatus === 'scheduled') return 'post.schedule';
@@ -121,13 +122,13 @@ export const PUT: APIRoute = async ({ params, request }) => {
       title: data.title,
       slug: data.slug,
       locale: data.locale,
-      excerpt: data.excerpt,
+      ...(data.excerpt !== undefined ? { excerpt: data.excerpt } : {}),
       status: data.status,
       categoryIds: Array.isArray(data.categoryIds) ? data.categoryIds : undefined,
       tagIds: Array.isArray(data.tagIds) ? data.tagIds : undefined,
-      featuredImageId: data.featuredImageId,
-      audioAssetId: data.audioAssetId,
-      seoMetadata: data.seoMetadata,
+      ...(data.featuredImageId !== undefined ? { featuredImageId: data.featuredImageId } : {}),
+      ...(data.audioAssetId !== undefined ? { audioAssetId: data.audioAssetId } : {}),
+      ...(data.seoMetadata !== undefined ? { seoMetadata: data.seoMetadata } : {}),
       publishedAt: data.publishedAt ? new Date(data.publishedAt) : undefined,
       authorId: user.role === 'admin' ? data.authorId : user.authorId
     };
@@ -140,9 +141,10 @@ export const PUT: APIRoute = async ({ params, request }) => {
       updatePayload.content = contentToPersist;
     }
 
-    const post = await postRepo.update(id, updatePayload, { actorAuthorId: user.authorId ?? updatePayload.authorId });
-
-    const postWithRelations = await postRepo.findByIdWithRelations(post.id);
+    const post = await postRepo.update(id, updatePayload, {
+      actorAuthorId: user.authorId ?? updatePayload.authorId,
+      ...postEditConditions(data.expectedUpdatedAt, existingPost.updatedAt, user)
+    });
     await recordAuditEvent({
       actor: user,
       action: resolvePostAction(existingPost.status, post.status),
@@ -157,11 +159,13 @@ export const PUT: APIRoute = async ({ params, request }) => {
       }
     });
 
-    return new Response(JSON.stringify(postWithRelations ?? post), {
+    return new Response(JSON.stringify(post), {
       status: 200,
       headers: { 'Content-Type': 'application/json' }
     });
   } catch (error) {
+    const response = postEditError(error);
+    if (response) return response;
     console.error('Error updating post:', error);
     return new Response(JSON.stringify({ 
       error: 'Failed to update post',

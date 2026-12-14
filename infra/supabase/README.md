@@ -67,6 +67,7 @@ Run `npm run local:doctor` if you want a quick readiness check for port collisio
 - **analytics_events** - Built-in analytics event storage
 - **migration_jobs** / **migration_artifacts** - WordPress import tracking + rollback support
 - **scheduled_posts** - Scheduled publishing queue
+- **scheduled_post_revisions** - One pending edit per live post, with service-only access
 - **system_logs** - System and operational logs
 - **audit_events** - Immutable editorial and administrative activity ledger
 - **user_profiles** - Per-user feature/profile extension data
@@ -124,20 +125,21 @@ After setting up the database:
 
 ## Scheduled Publishing
 
-The core schema enables `pg_cron` and registers the
-`adastro-publish-scheduled-posts` job. It reconciles due posts every minute
-inside Postgres, so the same behavior works on Vercel, Netlify, and local
-Supabase without a host-specific cron endpoint or secret.
+The core schema enables `pg_cron`. Separate jobs process new posts and revisions to live posts every minute in Postgres. On an existing installation, apply the [pending migrations in order](../../docs/database-sql-layout.md), including `010_scheduled_publishing.sql` and `013_scheduled_post_revisions.sql`.
 
-Existing installations must apply
-`migrations/010_scheduled_publishing.sql`. Verify the job in Supabase under
-**Integrations → Cron**, or with:
+Check both jobs in **Integrations → Cron** or run the following query in Supabase SQL Editor.
 
 ```sql
 select jobname, schedule, command, active
 from cron.job
-where jobname = 'adastro-publish-scheduled-posts';
+where jobname in ('adastro-publish-scheduled-posts', 'adastro-publish-scheduled-revisions');
 ```
+
+## Page saves
+
+Existing sites need `migrations/012_atomic_page_saves.sql` after the content versioning migration. Only the service role can execute `public.save_page_with_sections`. Saving or restoring a page now commits its sections and version snapshot in the same transaction. If a stale edit returns HTTP 409, reload the page and reconcile changes before saving.
+
+The [page save regression fixture](../../tests/fixtures/atomic-page-saves.sql) runs inside a transaction and rolls back its test writes. Run it from the repository root against a seeded, isolated local database with `psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/atomic-page-saves.sql`, using a local connection that can switch to `service_role`.
 
 ## Editorial Audit Trail
 

@@ -1,18 +1,17 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
-import BlogPostGrid from "@/components/BlogPostGrid.astro";
+import BlogArchive from "@/components/BlogArchive.astro";
 import PageRenderer from "@/components/PageRenderer.astro";
-import CtaSection from "@/components/sections/CtaSection.astro";
-import { getPublishedPosts, calculatePagination, getPublishedPageBySlug } from "@/lib/database/index.js";
-import { getSiteContentPreferences, getSiteContentRouting } from "@/lib/site-config";
+import { getPublishedPostPage, getPublishedPageBySlug } from "@/lib/database/index.js";
+import { getSiteContentPreferences, getSiteContentRouting, getSiteLocaleConfig } from "@/lib/site-config";
 import { buildArticlesPagePath, DEFAULT_ARTICLE_ROUTING } from "@/lib/routing/articles";
 import { resolveSiteUrl } from "@/lib/url/site-url";
 
-const contentPreferences = await getSiteContentPreferences();
-const postsPerPage = contentPreferences.postsPerPage;
-const allPosts = await getPublishedPosts();
-const posts = allPosts.slice(0, postsPerPage);
-const pagination = calculatePagination(allPosts.length, postsPerPage, 1);
+const { defaultLocale: locale } = await getSiteLocaleConfig();
+const { postsPerPage } = await getSiteContentPreferences();
+const archive = await getPublishedPostPage({ locale, perPage: postsPerPage });
+if (!archive) return new Response(null, { status: 404 });
+const { posts, pagination } = archive;
 const contentRouting = await getSiteContentRouting();
 const articleRouting = {
   basePath: contentRouting.articleBasePath,
@@ -43,48 +42,6 @@ const pageDescription = blogPage?.seoMetadata?.metaDescription ?? 'Published art
     </section>
   )}
 
-  <section class="mx-auto max-w-6xl px-5 pb-14 sm:px-7 sm:pb-18 lg:px-8" aria-labelledby="blog-title">
-    <BlogPostGrid
-      posts={posts}
-      variant="featured-first"
-      showExcerpts={true}
-      showTags={true}
-      showCategories={true}
-    />
-
-    {pagination.totalPages > 1 && (
-      <div class="mt-12 flex flex-wrap justify-center items-center gap-4">
-        <div class="flex items-center gap-2">
-          {Array.from({ length: pagination.totalPages }, (_, i) => i + 1).map((pageNum) => (
-            <a
-              href={toArticlesPagePath(pageNum)}
-              data-astro-prefetch="hover"
-              class={`px-3 py-2 rounded-md text-sm transition-colors ${
-                pageNum === pagination.currentPage
-                  ? 'bg-primary text-primary-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground hover:bg-muted'
-              }`}
-            >
-              {pageNum}
-            </a>
-          ))}
-        </div>
-        {pagination.hasNextPage && pagination.nextPage && (
-          <a href={toArticlesPagePath(pagination.nextPage)} data-astro-prefetch="hover" class="btn btn-outline">
-            Next →
-          </a>
-        )}
-      </div>
-    )}
-
-    <CtaSection
-      embedded={true}
-      content={{
-        heading: 'Need help with your build?',
-        body: 'If you are migrating content or tuning for PageSpeed, the contact page is the fastest way to reach support.',
-        ctaLabel: 'Contact',
-        ctaHref: '/contact'
-      }}
-    />
-  </section>
+  <BlogArchive posts={posts} pagination={pagination} pageHref={toArticlesPagePath}
+    articleBasePath={contentRouting.articleBasePath} locale={locale} />
 </BaseLayout>

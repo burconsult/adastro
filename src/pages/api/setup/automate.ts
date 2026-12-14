@@ -1,3 +1,4 @@
+import { probeCoreSchema } from '@/lib/setup/core-schema';
 import type { APIRoute } from 'astro';
 import { isSupabaseAdminConfigured, supabaseAdmin } from '@/lib/supabase';
 import { SettingsService } from '@/lib/services/settings-service';
@@ -77,7 +78,6 @@ const requiredBucketBlueprint: Array<{
     allowedMimeTypes: ['text/xml', 'application/xml', 'application/octet-stream']
   }
 ];
-const coreRequiredTables = ['site_settings', 'authors', 'posts', 'pages'];
 
 const slugify = (value: string): string => (
   value
@@ -187,40 +187,6 @@ const ensureRequiredNavLinks = (links: NavLinkSetting[], articleBasePath: string
   }
 
   return links;
-};
-
-const probeCoreSchema = async (): Promise<{
-  exists: boolean;
-  missingTables: string[];
-  hasExecSql: boolean;
-}> => {
-  const tableResults = await Promise.all(coreRequiredTables.map(async (table) => {
-    const { error } = await (supabaseAdmin as any)
-      .from(table)
-      .select('*', { head: true, count: 'exact' })
-      .limit(1);
-
-    if (!error) {
-      return { table, exists: true };
-    }
-
-    const message = String(error.message || '');
-    if (isMissingTableError(message)) {
-      return { table, exists: false };
-    }
-
-    throw new Error(`Could not verify core table ${table}: ${message}`);
-  }));
-
-  const missingTables = tableResults.filter((entry) => !entry.exists).map((entry) => entry.table);
-  const { error: execSqlError } = await (supabaseAdmin as any).rpc('exec_sql', { sql: 'select 1 as ok' });
-  const hasExecSql = !execSqlError;
-
-  return {
-    exists: missingTables.length === 0 && hasExecSql,
-    missingTables,
-    hasExecSql
-  };
 };
 
 const ensureBuckets = async (bucketConfig: StorageBucketConfig): Promise<AutomationAction> => {
@@ -656,13 +622,9 @@ export const POST: APIRoute = async ({ request }) => {
     })();
 
     const coreSchema = await probeCoreSchema();
-    if (!coreSchema.exists) {
-      const missingParts = [
-        coreSchema.missingTables.length > 0 ? `missing tables: ${coreSchema.missingTables.join(', ')}` : null,
-        !coreSchema.hasExecSql ? 'missing helper function: public.exec_sql(text)' : null
-      ].filter(Boolean).join('; ');
+    if (!coreSchema.ready) {
       return new Response(JSON.stringify({
-        error: `Core schema is not initialized yet (${missingParts || 'unknown issue'}). Run the Core SQL step first.`
+        error: [coreSchema.detail, coreSchema.action].join(' ')
       }), {
         status: 409,
         headers: {

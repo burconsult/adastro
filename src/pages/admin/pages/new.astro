@@ -13,11 +13,13 @@ const authorId = user?.authorId;
 
 let authors: any[] = [];
 let defaultLocale = 'en';
+let articleBasePath: string | undefined;
 let supportedLocales: string[] = ['en'];
 let seededPage: any = null;
 let variantSource: { id: string; locale: string; title: string } | undefined;
 const sourceId = Astro.url.searchParams.get('sourceId');
 const targetLocale = Astro.url.searchParams.get('locale');
+let editorLocale: string | undefined;
 
 try {
   const authorRepo = new AuthorRepository(true);
@@ -25,10 +27,11 @@ try {
   const settingsService = new SettingsService();
   const [authorResults, localeSettings, sourcePage] = await Promise.all([
     authorRepo.findAll(),
-    settingsService.getSettings(['content.defaultLocale', 'content.locales']),
+    settingsService.getSettings(['content.defaultLocale', 'content.locales', 'content.articleBasePath']),
     sourceId ? pageRepo.findByIdWithRelations(sourceId) : Promise.resolve(null)
   ]);
   authors = authorResults;
+  articleBasePath = typeof localeSettings['content.articleBasePath'] === 'string' ? localeSettings['content.articleBasePath'] : undefined;
   defaultLocale = typeof localeSettings['content.defaultLocale'] === 'string'
     ? localeSettings['content.defaultLocale']
     : 'en';
@@ -39,7 +42,11 @@ try {
     supportedLocales.unshift(defaultLocale);
   }
   const normalizedTargetLocale = normalizeLocaleCode(targetLocale, defaultLocale);
-  if (sourcePage && supportedLocales.includes(normalizedTargetLocale) && sourcePage.locale !== normalizedTargetLocale) {
+  if (supportedLocales.includes(normalizedTargetLocale)) editorLocale = normalizedTargetLocale;
+  if (sourceId && (!sourcePage || (!isAdmin && (!authorId || sourcePage.author?.id !== authorId)))) {
+    return Astro.redirect('/admin/pages');
+  }
+  if (sourcePage && editorLocale && sourcePage.locale !== editorLocale) {
     const sourceAlternateLocales = Array.isArray(sourcePage.seoMetadata?.alternateLocales)
       ? sourcePage.seoMetadata.alternateLocales.filter((entry: any) => entry?.locale && entry?.slug)
       : [];
@@ -89,10 +96,12 @@ try {
 
     <PageEditor
       client:load
+      editorUserId={user?.id}
+      articleBasePath={articleBasePath}
       mode="create"
       page={seededPage ? JSON.parse(JSON.stringify(seededPage, (_key, value) => value instanceof Date ? value.toISOString() : value)) : undefined}
       authors={JSON.parse(JSON.stringify(authors, (_key, value) => value instanceof Date ? value.toISOString() : value))}
-      defaultLocale={defaultLocale}
+      defaultLocale={editorLocale ?? defaultLocale}
       supportedLocales={supportedLocales}
       variantSource={variantSource}
     />

@@ -1,14 +1,14 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
+import ArchivePagination from "@/components/ArchivePagination.astro";
 import BlogPostGrid from "@/components/BlogPostGrid.astro";
 import ResponsiveImage from "@/components/ResponsiveImage.astro";
 import { AuthorRepository } from "@/lib/database/repositories/author-repository.js";
-import { PostRepository } from "@/lib/database/repositories/post-repository.js";
-import { getSiteContentPreferences, getSiteIdentity } from "@/lib/site-config";
+import { getPublishedPostPage } from "@/lib/astro-helpers";
+import { getSiteContentPreferences, getSiteIdentity, getSiteLocaleConfig } from "@/lib/site-config";
 
 const { slug } = Astro.params;
 const authorRepo = new AuthorRepository();
-const postRepo = new PostRepository();
 const contentPreferences = await getSiteContentPreferences();
 
 let author = await authorRepo.findBySlug(slug!);
@@ -20,18 +20,15 @@ if (!author) {
   return Astro.redirect('/404');
 }
 
-const posts = await postRepo.findWithFilters({
-  status: 'published',
+const { defaultLocale: locale } = await getSiteLocaleConfig();
+const archive = await getPublishedPostPage({
+  locale,
   authorId: author.id,
-  limit: contentPreferences.postsPerPage,
-  offset: 0
+  perPage: contentPreferences.postsPerPage,
+  page: Astro.url.searchParams.get('page')
 });
-
-posts.sort((a, b) => {
-  const aDate = a.publishedAt || a.createdAt;
-  const bDate = b.publishedAt || b.createdAt;
-  return bDate.getTime() - aDate.getTime();
-});
+if (!archive) return new Response(null, { status: 404 });
+const { posts, pagination } = archive;
 
 const siteIdentity = await getSiteIdentity();
 const description = author.bio || `Posts written by ${author.name}.`;
@@ -82,5 +79,6 @@ const description = author.bio || `Posts written by ${author.name}.`;
       showTags={true}
       showCategories={true}
     />
+    <ArchivePagination pagination={pagination} />
   </section>
 </BaseLayout>

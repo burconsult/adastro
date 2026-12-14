@@ -1,5 +1,5 @@
 ---
-import { assetFromUrl, buildFallbackSrc, buildImgSrcSet, buildSourceSets, approximateSizes } from '@/lib/media/image-helpers';
+import { assetFromUrl, canTransformImage, buildFallbackSrc, buildImgSrcSet, buildSourceSets, approximateSizes } from '@/lib/media/image-helpers';
 
 export interface Props {
   src: string;
@@ -24,9 +24,10 @@ const {
 } = Astro.props;
 
 const asset = assetFromUrl(src, alt);
-const sources = buildSourceSets(asset);
-const fallbackSrc = buildFallbackSrc(asset);
-const imgSrcSet = buildImgSrcSet(asset);
+const transform = !import.meta.env.DEV && canTransformImage(src);
+const sources = transform ? buildSourceSets(asset) : [];
+const fallbackSrc = transform ? buildFallbackSrc(asset) : src;
+const imgSrcSet = transform ? buildImgSrcSet(asset) : undefined;
 const finalLoading = priority ? "eager" : loading;
 const resolvedSizes = sizes || approximateSizes();
 ---

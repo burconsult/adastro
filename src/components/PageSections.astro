@@ -14,10 +14,10 @@ const { sections = [], articleBasePath } = Astro.props as {
 };
 ---
 
-{sections.map((section) => {
+{sections.map((section, index) => {
   switch (section.type) {
     case 'hero':
-      return <HeroSection content={section.content} articleBasePath={articleBasePath} />;
+      return <HeroSection priority={index === 0} content={section.content} articleBasePath={articleBasePath} />;
     case 'info_blocks':
       return <InfoBlocksSection content={section.content} />;
     case 'feature_grid':
@@ -25,7 +25,7 @@ const { sections = [], articleBasePath } = Astro.props as {
     case 'rich_text':
       return <RichTextSection content={section.content} />;
     case 'image':
-      return <ImageSection content={section.content} articleBasePath={articleBasePath} />;
+      return <ImageSection priority={index === 0} content={section.content} articleBasePath={articleBasePath} />;
     case 'video':
       return <VideoSection content={section.content} />;
     case 'cta':

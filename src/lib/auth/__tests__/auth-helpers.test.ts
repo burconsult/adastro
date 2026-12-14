@@ -231,6 +231,18 @@ describe('AuthService', () => {
       expect(user?.emailConfirmed).toBe(true);
     });
 
+    it('never grants editor rights from user-controlled profile fields', async () => {
+      const { supabase } = await import('../../supabase.js');
+      vi.mocked(supabase.auth.getUser).mockResolvedValue({
+        data: { user: {
+          id: 'reader', email: 'reader@example.com', aud: 'authenticated',
+          created_at: '2023-01-01T00:00:00Z', user_metadata: { role: 'admin' }, app_metadata: {}
+        } },
+        error: null
+      });
+      expect((await service.getCurrentUser())?.role).toBe('reader');
+    });
+
     it('should return null when no user is authenticated', async () => {
       const { supabase } = await import('../../supabase.js');
       vi.mocked(supabase.auth.getUser).mockResolvedValue({

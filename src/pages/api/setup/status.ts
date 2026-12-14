@@ -1,3 +1,4 @@
+import { probeCoreSchema } from '@/lib/setup/core-schema';
 import type { APIRoute } from 'astro';
 import { isSupabaseAdminConfigured, supabaseAdmin } from '@/lib/supabase';
 import { getSiteContentRouting, getSiteLocaleConfig } from '@/lib/site-config';
@@ -11,7 +12,6 @@ import {
   detectRequestSiteUrl,
   getRuntimeEnv,
   isConfigured,
-  isMissingRelationError,
   normalizeBooleanSetting,
   normalizeDeploymentProvider,
   sanitizeBaseUrl,
@@ -57,71 +57,6 @@ type SetupStatusPayload = {
   checks: SetupCheck[];
   requiredEnv: string[];
   optionalEnv: string[];
-};
-
-const coreRequiredTables = ['site_settings', 'authors', 'posts', 'pages'];
-
-const probeTable = async (tableName: string): Promise<{ exists: boolean; reason?: string }> => {
-  const { error } = await (supabaseAdmin as any)
-    .from(tableName)
-    .select('*', { head: true, count: 'exact' })
-    .limit(1);
-
-  if (!error) return { exists: true };
-
-  const message = String(error.message || '');
-  if (isMissingRelationError(message)) {
-    return { exists: false, reason: 'table_missing' };
-  }
-
-  return { exists: false, reason: message || 'unknown_error' };
-};
-
-const probeExecSqlFunction = async (): Promise<{ exists: boolean; reason?: string }> => {
-  const { error } = await (supabaseAdmin as any).rpc('exec_sql', { sql: 'select 1 as ok' });
-  if (!error) return { exists: true };
-
-  const message = String(error.message || '');
-  if (
-    message.toLowerCase().includes('could not find the function')
-    || message.toLowerCase().includes('function public.exec_sql')
-    || message.toLowerCase().includes('does not exist')
-  ) {
-    return { exists: false, reason: 'function_missing' };
-  }
-
-  return { exists: false, reason: message || 'unknown_error' };
-};
-
-const probeCoreSchemaReadiness = async (): Promise<{
-  ready: boolean;
-  missingTables: string[];
-  tableErrors: string[];
-  hasExecSql: boolean;
-  execSqlReason?: string;
-}> => {
-  const tableResults = await Promise.all(coreRequiredTables.map(async (table) => ({
-    table,
-    result: await probeTable(table)
-  })));
-
-  const missingTables = tableResults
-    .filter(({ result }) => !result.exists && result.reason === 'table_missing')
-    .map(({ table }) => table);
-  const tableErrors = tableResults
-    .filter(({ result }) => !result.exists && result.reason && result.reason !== 'table_missing')
-    .map(({ table, result }) => `${table}: ${result.reason}`);
-
-  const execSqlProbe = await probeExecSqlFunction();
-  const hasExecSql = execSqlProbe.exists;
-
-  return {
-    ready: missingTables.length === 0 && tableErrors.length === 0 && hasExecSql,
-    missingTables,
-    tableErrors,
-    hasExecSql,
-    execSqlReason: execSqlProbe.reason
-  };
 };
 
 const buildPayload = async (request: Request): Promise<SetupStatusPayload> => {
@@ -202,24 +137,13 @@ const buildPayload = async (request: Request): Promise<SetupStatusPayload> => {
   });
 
   if (hasSupabaseUrl && hasSecretKey && isSupabaseAdminConfigured) {
-    const coreSchema = await probeCoreSchemaReadiness();
-    const coreReadinessDetail = coreSchema.ready
-      ? 'Core tables and helper functions are available.'
-      : coreSchema.tableErrors.length > 0
-        ? `Could not fully verify core schema: ${coreSchema.tableErrors.join('; ')}`
-        : [
-            coreSchema.missingTables.length > 0 ? `Missing tables: ${coreSchema.missingTables.join(', ')}` : null,
-            !coreSchema.hasExecSql ? 'Missing helper function: public.exec_sql(text)' : null
-          ].filter(Boolean).join('. ');
-
+    const coreSchema = await probeCoreSchema();
     checks.push({
       id: 'db.coreSchema',
       label: 'Core schema migrated',
       status: coreSchema.ready ? 'ok' : 'fail',
-      detail: coreReadinessDetail,
-      action: coreSchema.ready
-        ? undefined
-        : 'In Setup Wizard Step 2, copy and run the Core Schema SQL in Supabase SQL Editor.'
+      detail: coreSchema.detail,
+      action: coreSchema.action
     });
 
     if (coreSchema.ready) {

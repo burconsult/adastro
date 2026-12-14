@@ -72,7 +72,7 @@ try {
     supportedLocales.unshift(defaultLocale);
   }
   activeFeatureIds = featureStates.filter((entry) => entry.active).map((entry) => entry.id);
-  if (!post || (!isAdmin && post.author.id !== authorId)) {
+  if (!post || (!isAdmin && (!authorId || post.author?.id !== authorId))) {
     return Astro.redirect('/admin/posts');
   }
 
@@ -111,9 +111,11 @@ try {
 <AdminLayout title={`Edit: ${post.title}`} description="Edit blog post">
   <div class="space-y-6">
     <AdminPageHeader title="Edit Post" description={post.title}>
-      <a href={viewPostHref} target="_blank" rel="noreferrer" class="btn btn-outline" slot="actions">
-        View Post
-      </a>
+      {post.status === 'published' && (
+        <a href={viewPostHref} target="_blank" rel="noreferrer" class="btn btn-outline" slot="actions">
+          View Post
+        </a>
+      )}
       <a href="/admin/posts" class="btn btn-outline" slot="actions">
         ← Back to Posts
       </a>
@@ -128,6 +130,7 @@ try {
     <!-- Post Editor -->
     <PostEditor
       client:load
+      editorUserId={user?.id}
       mode="edit"
       post={JSON.parse(JSON.stringify(post, (_key, value) => value instanceof Date ? value.toISOString() : value))}
       authors={JSON.parse(JSON.stringify(authors, (_key, value) => value instanceof Date ? value.toISOString() : value))}

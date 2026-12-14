@@ -422,7 +422,7 @@ export class AuthService {
   }
 
   private mapUser(user: User): AuthUser {
-    const rawRole = user.app_metadata?.role ?? user.user_metadata?.role;
+    const rawRole = user.app_metadata?.role;
     return {
       id: user.id,
       email: user.email || '',

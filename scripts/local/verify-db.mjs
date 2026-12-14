@@ -12,6 +12,9 @@ const REQUIRED_CORE_TABLES = [
   'posts',
   'pages',
   'page_sections',
+  'page_versions',
+  'post_versions',
+  'scheduled_post_revisions',
   'site_settings',
   'schema_migrations'
 ];

@@ -14,6 +14,23 @@ type PostRow = Database['public']['Tables']['posts']['Row'];
 type CreatePostData = Database['public']['Tables']['posts']['Insert'];
 type UpdatePostData = Database['public']['Tables']['posts']['Update'];
 type PostVersionRow = Database['public']['Tables']['post_versions']['Row'];
+type Tables = Database['public']['Tables'];
+type PublishedRow = PostRow & {
+  author: Tables['authors']['Row'];
+  image: Tables['media_assets']['Row'] | null;
+  audio: Tables['media_assets']['Row'] | null;
+  post_categories: { categories: Tables['categories']['Row'] | null }[];
+  post_tags: { tags: Tables['tags']['Row'] | null }[];
+};
+
+const PUBLIC_MEDIA_COLUMNS = 'id,filename,storage_path,alt_text,caption,mime_type,file_size,dimensions,created_at';
+
+// imatch treats % and _ literally. Escape regexp operators first, then quote
+// the value for PostgREST's raw OR grammar (commas, quotes and parentheses).
+function literalSearchFilter(term: string): string {
+  const value = JSON.stringify(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return ['title', 'excerpt', 'content'].map((field) => `${field}.imatch.${value}`).join(',');
+}
 
 export type PostSnapshot = {
   schemaVersion: 1;
@@ -44,10 +61,11 @@ export type ScheduledPublishingResult = {
 type SaveOptions = {
   actorAuthorId?: string | null;
   skipVersion?: boolean;
+  expectedAuthorId?: string;
+  expectedUpdatedAt?: string;
 };
 
-type RestoreOptions = {
-  actorAuthorId?: string | null;
+type RestoreOptions = Omit<SaveOptions, 'skipVersion'> & {
   preserveAuthorId?: boolean;
 };
 
@@ -316,14 +334,25 @@ export class PostRepository extends BaseRepository<BlogPost, CreatePost, UpdateP
   }
 
   async update(id: string, data: UpdatePost, options: SaveOptions = {}): Promise<BlogPost> {
-    const existingPost = await this.findById(id);
-    if (!existingPost) {
+    const current = await this.db.executeOptionalQuery<PostRow>(
+      async (client) => client.from('posts').select('*').eq('id', id).maybeSingle(),
+      'read post before update'
+    );
+    if (!current) {
       throw new NotFoundError('Post', id);
+    }
+    const existingPost = this.mapFromDatabase(current);
+    if ((options.expectedUpdatedAt !== undefined && Date.parse(options.expectedUpdatedAt) !== existingPost.updatedAt.getTime())
+        || (options.expectedAuthorId !== undefined && options.expectedAuthorId !== current.author_id)) {
+      throw new ConflictError('This post has changed since you opened it. Reload it before saving.');
+    }
+    if (existingPost.status === 'published' && data.status === 'scheduled') {
+      throw new ConflictError('Schedule a revision instead. Scheduling this published post directly would take it offline.');
     }
 
     this.currentUpdatePostId = id;
     this.currentUpdatePostSlug = existingPost.slug;
-    this.currentUpdatePostLocale = existingPost.locale;
+    this.currentUpdatePostLocale = existingPost.locale ?? DEFAULT_LOCALE;
     try {
       await this.validateUpdate(data);
     } finally {
@@ -336,19 +365,26 @@ export class PostRepository extends BaseRepository<BlogPost, CreatePost, UpdateP
       ...data,
       ...(data.locale ? { locale: normalizeLocaleCode(data.locale, DEFAULT_LOCALE) } : {})
     });
-    await this.db.executeOptionalQuery(
+    const updated = await this.db.executeOptionalQuery<PostRow>(
       async (client) => {
-        const result = await client
+        let query = client
           .from('posts')
           .update(postData)
-          .eq('id', id)
-          .select()
-          .maybeSingle();
-
-        return result;
+          .eq('id', id);
+        // Compare the editor token at JS precision above, then retain PostgreSQL
+        // microseconds for the write to catch changes during validation.
+        query = current.updated_at === null
+          ? query.is('updated_at', null)
+          : query.eq('updated_at', current.updated_at);
+        if (options.expectedAuthorId) query = query.eq('author_id', options.expectedAuthorId);
+        if (data.status === 'scheduled') query = query.eq('status', existingPost.status);
+        return query.select().maybeSingle();
       },
       'update post'
     );
+    if (!updated) {
+      throw new ConflictError('This post changed or was removed. Reload it before saving.');
+    }
 
     if (data.categoryIds !== undefined) {
       await this.updatePostCategories(id, data.categoryIds);
@@ -358,10 +394,7 @@ export class PostRepository extends BaseRepository<BlogPost, CreatePost, UpdateP
       await this.updatePostTags(id, data.tagIds);
     }
 
-    const withRelations = await this.findByIdWithRelations(id);
-    if (!withRelations) {
-      throw new NotFoundError('Post', id);
-    }
+    const withRelations = await this.populateRelations(this.mapFromDatabase(updated));
     if (!options.skipVersion) {
       await this.createVersion(withRelations, options.actorAuthorId ?? null);
     }
@@ -574,7 +607,11 @@ export class PostRepository extends BaseRepository<BlogPost, CreatePost, UpdateP
       audioAssetId: snapshot.audioAssetId,
       seoMetadata: snapshot.seoMetadata,
       customFields: snapshot.customFields
-    }, { actorAuthorId: options.actorAuthorId ?? null });
+    }, {
+      actorAuthorId: options.actorAuthorId ?? null,
+      expectedUpdatedAt: options.expectedUpdatedAt,
+      expectedAuthorId: options.expectedAuthorId
+    });
   }
 
   private toSnapshot(post: BlogPost): PostSnapshot {
@@ -609,6 +646,47 @@ export class PostRepository extends BaseRepository<BlogPost, CreatePost, UpdateP
       },
       'create post version'
     );
+  }
+
+  /** Fetch one published window and its total in the same request, including card relations. */
+  async findPublishedPage(filters: Omit<PostFilters, 'status'>): Promise<{ posts: BlogPost[]; total: number }> {
+    const { locale, limit, offset, authorId, categoryId, tagId, search } = postFiltersSchema.parse(filters);
+    if (search !== undefined && search.trim().length < 2) return { posts: [], total: 0 };
+
+    const columns = `
+      *,
+      author:authors(id,name,slug,bio,avatar_url,created_at,updated_at),
+      image:media_assets!featured_image_id(${PUBLIC_MEDIA_COLUMNS}),
+      audio:media_assets!audio_asset_id(${PUBLIC_MEDIA_COLUMNS}),
+      post_categories${categoryId ? '!inner' : ''}(categories(*)),
+      post_tags${tagId ? '!inner' : ''}(tags(*))
+    `;
+    let query = this.client.from('posts')
+      .select(columns, { count: 'exact' })
+      .eq('status', 'published');
+    if (locale) query = query.eq('locale', locale);
+    if (authorId) query = query.eq('author_id', authorId);
+    if (categoryId) query = query.eq('post_categories.category_id', categoryId);
+    if (tagId) query = query.eq('post_tags.tag_id', tagId);
+    if (search) query = query.or(literalSearchFilter(search.trim()));
+
+    const { data, count, error } = await query
+      .order('published_at', { ascending: false, nullsFirst: false })
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(offset, offset + limit - 1);
+    if (error) this.db.handleError(error, 'find published posts');
+
+    const rows = (data ?? []) as unknown as PublishedRow[];
+    const posts = await Promise.all(rows.map(async (row) => ({
+      ...this.mapFromDatabase(row),
+      author: this.authorRepo.mapFromDatabase(row.author),
+      categories: row.post_categories.flatMap(({ categories }) => categories ? [this.categoryRepo.mapFromDatabase(categories)] : []),
+      tags: row.post_tags.flatMap(({ tags }) => tags ? [this.tagRepo.mapFromDatabase(tags)] : []),
+      featuredImage: row.image ? await this.mediaRepo.mapToMediaAsset(row.image) : undefined,
+      audioAsset: row.audio ? await this.mediaRepo.mapToMediaAsset(row.audio) : undefined
+    })));
+    return { posts, total: count ?? posts.length };
   }
 
   async findWithFilters(filters: PostFilters): Promise<BlogPost[]> {

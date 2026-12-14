@@ -49,28 +49,46 @@ async function resolveLocaleSequence(options?: LocalizedLookupOptions): Promise<
   return Array.from(new Set([requestedLocale, fallbackLocale, defaultLocale]));
 }
 
-export async function getPublishedPosts(limit?: number, offset?: number, locale?: string): Promise<BlogPost[]> {
+export async function getPublishedPosts(limit?: number, offset = 0, locale?: string): Promise<BlogPost[]> {
   return withFallback('getPublishedPosts', [], async () => {
     const normalizedLocale = locale ? normalizeLocaleCode(locale, DEFAULT_LOCALE) : undefined;
-    const filters: PostFilters = {
-      status: 'published',
-      limit,
-      offset,
-      ...(normalizedLocale ? { locale: normalizedLocale } : {})
-    };
-
-    const posts = await postRepo.findWithFilters(filters);
-    const sortedPosts = posts.sort((a, b) => {
-      const aDate = a.publishedAt || a.createdAt;
-      const bDate = b.publishedAt || b.createdAt;
-      return bDate.getTime() - aDate.getTime();
-    });
-
-    return normalizedLocale
-      ? localizeBlogPosts(sortedPosts, normalizedLocale)
-      : sortedPosts;
+    const posts: BlogPost[] = [];
+    // Static path generation needs all records, unlike the public page routes.
+    while (true) {
+      const batch = await postRepo.findPublishedPage({
+        locale: normalizedLocale,
+        limit: limit ?? 100,
+        offset: offset + posts.length
+      });
+      posts.push(...batch.posts);
+      if (limit !== undefined || !batch.posts.length || offset + posts.length >= batch.total) break;
+    }
+    return normalizedLocale ? localizeBlogPosts(posts, normalizedLocale) : posts;
   });
 }
+
+type ArchiveOptions = Pick<PostFilters, 'categoryId' | 'tagId' | 'authorId' | 'search'> & {
+  page?: string | null;
+  perPage: number;
+  locale: string;
+};
+
+export async function getPublishedPostPage({ page, perPage, locale, ...filters }: ArchiveOptions) {
+  const pageNumber = Number(page ?? '1');
+  if (!/^[1-9]\d*$/.test(page ?? '1') || !Number.isSafeInteger(pageNumber * perPage)) return null;
+  const offset = (pageNumber - 1) * perPage;
+  const { posts, total } = await withFallback('getPublishedPostPage', { posts: [] as BlogPost[], total: 0 },
+    () => postRepo.findPublishedPage({ ...filters, locale, limit: perPage, offset }));
+  if (pageNumber > 1 && offset >= total) return null;
+  return {
+    posts: await localizeBlogPosts(posts, locale),
+    total,
+    pagination: calculatePagination(total, perPage, pageNumber)
+  };
+}
+
+export const normalizeSearchQuery = (query: string | null): string =>
+  (query ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 100).replace(/[\ud800-\udbff]$/, '');
 
 export async function getPublishedPostBySlug(slug: string, options?: LocalizedLookupOptions): Promise<BlogPost | null> {
   return withFallback('getPublishedPostBySlug', null, async () => {

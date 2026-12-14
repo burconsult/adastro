@@ -2,14 +2,17 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ToastProvider, useToast } from '@/lib/components/ui/toast';
 import { EditorJSEditor } from '@/lib/components/EditorJSEditor';
 import { SEOMetadataEditor } from '@/lib/components/SEOMetadataEditor';
+import { DraftPreview } from './DraftPreview';
+import { MediaManager } from './MediaManager';
+import { useEditorDraft } from './useEditorDraft';
+import type { PageSectionType as SectionType, PageTemplate } from '@/lib/pages/sections';
 import { normalizeEditorJsData } from '@/lib/editorjs';
+import { buildLocalizedPagePath } from '@/lib/routing/articles';
 import { generateSlug } from '@/lib/utils/data-transform';
 import type { Author, Page, SEOMetadata } from '@/lib/types';
 import type { EditorJSData } from '@/lib/editorjs/types';
 
 type PageStatus = 'draft' | 'published' | 'archived';
-type PageTemplate = 'default' | 'home' | 'landing' | 'blog';
-type SectionType = 'hero' | 'info_blocks' | 'feature_grid' | 'rich_text' | 'image' | 'video' | 'cta';
 
 type SectionDefinition = {
   id?: string;
@@ -19,6 +22,8 @@ type SectionDefinition = {
 };
 
 interface PageEditorProps {
+  editorUserId?: string;
+  articleBasePath?: string;
   page?: Page;
   authors: Author[];
   mode: 'create' | 'edit';
@@ -195,6 +200,56 @@ const createDefaultSection = (type: SectionType, orderIndex: number): SectionDef
   }
 };
 
+function SectionMediaField({ field, label, content, onChange }: {
+  field: 'imageUrl' | 'posterUrl' | 'sourceUrl';
+  label: string;
+  content: SectionDefinition['content'];
+  onChange: (content: SectionDefinition['content']) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const video = field === 'sourceUrl';
+  return (
+    <>
+      <label className="block">
+        <span className="block text-xs font-semibold uppercase text-muted-foreground">{label}</span>
+        <input
+          type="text"
+          className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
+          placeholder={video ? 'Video file URL or embed link' : '/images/example.jpg'}
+          value={content[field] || ''}
+          onChange={(event) => onChange({
+            ...content,
+            [field]: event.target.value,
+            ...(field === 'imageUrl' ? { imageWidth: undefined, imageHeight: undefined } : {})
+          })}
+        />
+      </label>
+      <button type="button" className="btn btn-outline btn-sm mt-2" onClick={() => setOpen(true)}>
+        {video ? 'Choose video' : field === 'posterUrl' ? 'Choose poster' : 'Choose image'}
+      </button>
+      {open && (
+        <MediaManager
+          mediaType={video ? 'video' : 'image'}
+          onClose={() => setOpen(false)}
+          onSelect={(asset) => {
+            onChange({
+              ...content,
+              [field]: asset.url,
+              ...(video ? { sourceType: 'file' } : {}),
+              ...(field === 'imageUrl' ? {
+                imageAlt: asset.altText || '',
+                imageWidth: asset.dimensions?.width || undefined,
+                imageHeight: asset.dimensions?.height || undefined
+              } : {})
+            });
+            setOpen(false);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
 export const PageEditor: React.FC<PageEditorProps> = (props) => (
   <ToastProvider>
     <PageEditorInner {...props} />
@@ -203,6 +258,8 @@ export const PageEditor: React.FC<PageEditorProps> = (props) => (
 
 const PageEditorInner: React.FC<PageEditorProps> = ({
   page,
+  editorUserId,
+  articleBasePath,
   authors,
   mode,
   defaultLocale = 'en',
@@ -231,7 +288,7 @@ const PageEditorInner: React.FC<PageEditorProps> = ({
     authorId: normalizedPage?.author?.id || authors[0]?.id,
     seoMetadata: normalizedPage?.seoMetadata || {},
     sections: (normalizedPage?.sections || []).map((section, index) => ({
-      id: section.id,
+      id: mode === 'edit' ? section.id : undefined,
       type: section.type as SectionType,
       content: section.content || {},
       orderIndex: section.orderIndex ?? index
@@ -239,11 +296,31 @@ const PageEditorInner: React.FC<PageEditorProps> = ({
   }));
 
   const [slugDirty, setSlugDirty] = useState(Boolean(normalizedPage?.slug));
+  const draft = useEditorDraft({
+    kind: 'page',
+    userId: editorUserId,
+    id: mode === 'edit' ? page?.id : undefined,
+    sourceId: variantSource?.id,
+    updatedAt: page?.updatedAt,
+    form: formData,
+    recover: (data, _mode, stale) => {
+      setFormData({
+        ...data,
+        blocks: normalizeEditorJsData(data.blocks),
+        status: stale ? formData.status : data.status
+      });
+      setSlugDirty(true);
+    }
+  });
+  const { saved: markSaved, base } = draft;
+  const [legacyHtml, setLegacyHtml] = useState(normalizedPage?.blocks.blocks.length ? undefined : page?.contentHtml);
+  const contentHtml = formData.blocks.blocks.length ? undefined : legacyHtml;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [versions, setVersions] = useState<ContentVersionSummary[]>([]);
   const [versionsLoading, setVersionsLoading] = useState(false);
   const [restoringVersionId, setRestoringVersionId] = useState<string | null>(null);
+  const [removed, setRemoved] = useState<{ section: SectionDefinition; index: number } | null>(null);
   const [sectionType, setSectionType] = useState<SectionType>('hero');
   const localeOptions = useMemo(() => {
     const normalized = Array.isArray(supportedLocales)
@@ -291,7 +368,7 @@ const PageEditorInner: React.FC<PageEditorProps> = ({
       const response = await fetch(`/api/admin/pages/${normalizedPage.id}/versions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ versionId })
+        body: JSON.stringify({ versionId, expectedUpdatedAt: base })
       });
       if (!response.ok) {
         const errorPayload = await response.json().catch(() => null);
@@ -302,6 +379,7 @@ const PageEditorInner: React.FC<PageEditorProps> = ({
         title: 'Version restored',
         description: 'The restored page has been saved as the latest version.'
       });
+      markSaved(formData);
       window.location.reload();
     } catch (restoreError) {
       toast({
@@ -312,7 +390,7 @@ const PageEditorInner: React.FC<PageEditorProps> = ({
     } finally {
       setRestoringVersionId(null);
     }
-  }, [mode, normalizedPage?.id, toast]);
+  }, [base, formData, markSaved, mode, normalizedPage?.id, toast]);
 
   const setAlternateLocales = useCallback((next: AlternateLocaleRef[]) => {
     const normalized = normalizeAlternateLocales(next);
@@ -340,7 +418,16 @@ const PageEditorInner: React.FC<PageEditorProps> = ({
     });
   };
 
+  const insertSection = (index: number, section: SectionDefinition) => {
+    setFormData((prev) => {
+      const next = [...prev.sections];
+      next.splice(index, 0, section);
+      return { ...prev, sections: next.map((item, orderIndex) => ({ ...item, orderIndex })) };
+    });
+  };
+
   const removeSection = (index: number) => {
+    setRemoved({ section: formData.sections[index], index });
     setFormData((prev) => {
       const next = prev.sections.filter((_, idx) => idx !== index);
       return { ...prev, sections: next.map((section, idx) => ({ ...section, orderIndex: idx })) };
@@ -360,7 +447,7 @@ const PageEditorInner: React.FC<PageEditorProps> = ({
 
   const handleTitleChange = (value: string) => {
     updateField('title', value);
-    if (!slugDirty) {
+    if (mode === 'create' && !slugDirty) {
       updateField('slug', generateSlug(value));
     }
   };
@@ -401,6 +488,8 @@ const PageEditorInner: React.FC<PageEditorProps> = ({
         status: formData.status,
         template: formData.template,
         blocks: formData.blocks,
+        contentHtml,
+        expectedUpdatedAt: mode === 'edit' ? base : undefined,
         excerpt: formData.excerpt,
         authorId: formData.authorId,
         seoMetadata: seoMetadataToPersist,
@@ -427,6 +516,16 @@ const PageEditorInner: React.FC<PageEditorProps> = ({
       }
 
       const saved = await response.json();
+      const next = {
+        ...formData,
+        sections: formData.sections.map((section, index) => ({
+          ...section, id: saved.sections?.[index]?.id ?? section.id
+        }))
+      };
+      setFormData(next);
+      markSaved(next, saved.updatedAt);
+      if (formData.blocks.blocks.length) setLegacyHtml(undefined);
+      setRemoved(null);
       toast({
         variant: 'success',
         title: mode === 'edit' ? 'Page updated' : 'Page created',
@@ -450,8 +549,10 @@ const PageEditorInner: React.FC<PageEditorProps> = ({
     }
   };
 
+  if (draft.prompt) return draft.prompt;
+
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]" inert={saving || Boolean(restoringVersionId)}>
       <div className="space-y-6">
         {error && (
           <div className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
@@ -650,6 +751,7 @@ const PageEditorInner: React.FC<PageEditorProps> = ({
               </div>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <select
+                  aria-label="Section type"
                   value={sectionType}
                   onChange={(e) => setSectionType(e.target.value as SectionType)}
                   className="rounded-md border border-input px-3 py-2 text-sm"
@@ -667,6 +769,15 @@ const PageEditorInner: React.FC<PageEditorProps> = ({
             </div>
 
             <div className="space-y-4">
+              {removed && (
+                <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted p-3 text-sm">
+                  Section removed.
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => {
+                    insertSection(removed.index, removed.section);
+                    setRemoved(null);
+                  }}>Undo removal</button>
+                </div>
+              )}
               {formData.sections.length === 0 && (
                 <p className="text-sm text-muted-foreground">
                   Add a section to start building this page.
@@ -674,7 +785,7 @@ const PageEditorInner: React.FC<PageEditorProps> = ({
               )}
 
               {formData.sections.map((section, index) => (
-                <div key={`${section.type}-${index}`} className="rounded-2xl border border-border p-4 space-y-4">
+                <div key={section.id ?? `${section.type}-${index}`} className="rounded-2xl border border-border p-4 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h3 className="text-sm font-semibold text-foreground">
@@ -684,11 +795,14 @@ const PageEditorInner: React.FC<PageEditorProps> = ({
                         {SECTION_OPTIONS.find((option) => option.value === section.type)?.description}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <button type="button" className="btn btn-outline btn-sm" onClick={() => moveSection(index, -1)}>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button type="button" className="btn btn-outline btn-sm" onClick={() => insertSection(index + 1, {
+                        type: section.type, content: structuredClone(section.content), orderIndex: index + 1
+                      })}>Duplicate</button>
+                      <button type="button" className="btn btn-outline btn-sm" aria-label={`Move section ${index + 1} up`} disabled={index === 0} onClick={() => moveSection(index, -1)}>
                         ↑
                       </button>
-                      <button type="button" className="btn btn-outline btn-sm" onClick={() => moveSection(index, 1)}>
+                      <button type="button" className="btn btn-outline btn-sm" aria-label={`Move section ${index + 1} down`} disabled={index === formData.sections.length - 1} onClick={() => moveSection(index, 1)}>
                         ↓
                       </button>
                       <button
@@ -731,19 +845,13 @@ const PageEditorInner: React.FC<PageEditorProps> = ({
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-semibold uppercase text-muted-foreground">Hero image URL</label>
-                        <input
-                          type="text"
-                          className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
-                          placeholder="/images/your-image.svg"
-                          value={section.content.imageUrl || ''}
-                          onChange={(e) => updateSection(index, { ...section.content, imageUrl: e.target.value })}
-                        />
+                        <SectionMediaField field="imageUrl" label="Hero image URL" content={section.content}
+                          onChange={(content) => updateSection(index, content)} />
                       </div>
                       <div>
                         <label className="block text-xs font-semibold uppercase text-muted-foreground">Hero image alt</label>
                         <input
-                          type="text"
+                          aria-label="Hero image alt" type="text"
                           className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
                           placeholder="Describe the image"
                           value={section.content.imageAlt || ''}
@@ -1003,19 +1111,13 @@ const PageEditorInner: React.FC<PageEditorProps> = ({
                       </div>
                       <div className="grid gap-3 md:grid-cols-2">
                         <div className="md:col-span-2">
-                          <label className="block text-xs font-semibold uppercase text-muted-foreground">Image URL</label>
-                          <input
-                            type="text"
-                            className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
-                            placeholder="/images/example.jpg"
-                            value={section.content.imageUrl || ''}
-                            onChange={(e) => updateSection(index, { ...section.content, imageUrl: e.target.value })}
-                          />
+                          <SectionMediaField field="imageUrl" label="Image URL" content={section.content}
+                            onChange={(content) => updateSection(index, content)} />
                         </div>
                         <div>
                           <label className="block text-xs font-semibold uppercase text-muted-foreground">Alt text</label>
                           <input
-                            type="text"
+                            aria-label="Alt text" type="text"
                             className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
                             value={section.content.imageAlt || ''}
                             onChange={(e) => updateSection(index, { ...section.content, imageAlt: e.target.value })}
@@ -1067,23 +1169,12 @@ const PageEditorInner: React.FC<PageEditorProps> = ({
                           </select>
                         </div>
                         <div>
-                          <label className="block text-xs font-semibold uppercase text-muted-foreground">Poster URL (optional)</label>
-                          <input
-                            type="text"
-                            className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
-                            value={section.content.posterUrl || ''}
-                            onChange={(e) => updateSection(index, { ...section.content, posterUrl: e.target.value })}
-                          />
+                          <SectionMediaField field="posterUrl" label="Poster URL (optional)" content={section.content}
+                            onChange={(content) => updateSection(index, content)} />
                         </div>
                         <div className="md:col-span-2">
-                          <label className="block text-xs font-semibold uppercase text-muted-foreground">Source URL</label>
-                          <input
-                            type="text"
-                            className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
-                            placeholder="https://www.youtube.com/watch?v=..."
-                            value={section.content.sourceUrl || ''}
-                            onChange={(e) => updateSection(index, { ...section.content, sourceUrl: e.target.value })}
-                          />
+                          <SectionMediaField field="sourceUrl" label="Source URL" content={section.content}
+                            onChange={(content) => updateSection(index, content)} />
                         </div>
                       </div>
                       <div>
@@ -1111,7 +1202,9 @@ const PageEditorInner: React.FC<PageEditorProps> = ({
             postTitle={formData.title}
             postExcerpt={formData.excerpt}
             postContent=""
-            previewPathTemplate={`/${(formData.locale || defaultLocale).replace(/^\/+|\/+$/g, '')}/${(formData.slug || '{slug}').replace(/^\/+|\/+$/g, '')}`}
+            previewPath={buildLocalizedPagePath(formData.slug || 'page-slug', {
+              basePath: articleBasePath, localePrefix: formData.locale || defaultLocale
+            })}
           />
         </div>
       </div>
@@ -1119,8 +1212,9 @@ const PageEditorInner: React.FC<PageEditorProps> = ({
       <div className="space-y-4">
         <div className="card p-4 space-y-4">
           <div>
-            <label className="block text-sm font-medium text-foreground">Status</label>
+            <label htmlFor="page-status" className="block text-sm font-medium text-foreground">Status</label>
             <select
+              id="page-status"
               className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
               value={formData.status}
               onChange={(e) => updateField('status', e.target.value as PageStatus)}
@@ -1157,9 +1251,11 @@ const PageEditorInner: React.FC<PageEditorProps> = ({
             />
           </div>
 
+          <DraftPreview kind="page" payload={{ ...formData, id: mode === 'edit' ? page?.id : undefined, contentHtml }} />
           <button type="button" className="btn btn-primary w-full" onClick={handleSave} disabled={saving}>
             {saving ? 'Saving...' : mode === 'edit' ? 'Save changes' : 'Create page'}
           </button>
+          {draft.status}
         </div>
 
         {mode === 'edit' && (

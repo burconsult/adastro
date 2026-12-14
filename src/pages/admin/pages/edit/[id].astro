@@ -5,6 +5,7 @@ import { PageRepository } from "@/lib/database/repositories/page-repository";
 import { AuthorRepository } from "@/lib/database/repositories/author-repository";
 import { PageEditor } from "@/lib/components/PageEditor.tsx";
 import { SettingsService } from "@/lib/services/settings-service";
+import { buildLocalizedPagePath } from "@/lib/routing/articles";
 import { findPageLocaleVariants } from "@/lib/i18n/page-localizations";
 
 const { id } = Astro.params;
@@ -20,6 +21,7 @@ let page: any = null;
 let authors: any[] = [];
 let pageHref = '/';
 let defaultLocale = 'en';
+let articleBasePath: string | undefined;
 let supportedLocales: string[] = ['en'];
 let localizedVersions: Array<{ id: string; locale: string; slug: string; title: string }> = [];
 let missingLocaleVariants: Array<{ locale: string; href: string }> = [];
@@ -31,11 +33,12 @@ try {
   const [pageResult, authorResults, localeSettings] = await Promise.all([
     pageRepo.findByIdWithRelations(id),
     authorRepo.findAll(),
-    settingsService.getSettings(['content.defaultLocale', 'content.locales'])
+    settingsService.getSettings(['content.defaultLocale', 'content.locales', 'content.articleBasePath'])
   ]);
 
   page = pageResult;
   authors = authorResults;
+  articleBasePath = typeof localeSettings['content.articleBasePath'] === 'string' ? localeSettings['content.articleBasePath'] : undefined;
   defaultLocale = typeof localeSettings['content.defaultLocale'] === 'string'
     ? localeSettings['content.defaultLocale']
     : 'en';
@@ -45,11 +48,11 @@ try {
   if (!supportedLocales.includes(defaultLocale)) {
     supportedLocales.unshift(defaultLocale);
   }
-  pageHref = page?.slug === 'home'
-    ? `/${page?.locale || defaultLocale}`
-    : `/${page?.locale || defaultLocale}/${page?.slug}`;
+  pageHref = buildLocalizedPagePath(page?.slug, {
+    basePath: articleBasePath, localePrefix: page?.locale || defaultLocale
+  });
 
-  if (!page || (!isAdmin && page.author?.id !== authorId)) {
+  if (!page || (!isAdmin && (!authorId || page.author?.id !== authorId))) {
     return Astro.redirect('/admin/pages');
   }
 
@@ -82,9 +85,11 @@ try {
 <AdminLayout title={`Edit: ${page.title}`} description="Edit page">
   <div class="space-y-6">
     <AdminPageHeader title="Edit Page" description={page.title}>
-      <a href={pageHref} target="_blank" rel="noreferrer" class="btn btn-outline" slot="actions">
-        View Page
-      </a>
+      {page.status === 'published' && (
+        <a href={pageHref} target="_blank" rel="noreferrer" class="btn btn-outline" slot="actions">
+          View Page
+        </a>
+      )}
       <a href="/admin/pages" class="btn btn-outline" slot="actions">
         ← Back to Pages
       </a>
@@ -98,6 +103,8 @@ try {
 
     <PageEditor
       client:load
+      editorUserId={user?.id}
+      articleBasePath={articleBasePath}
       mode="edit"
       page={JSON.parse(JSON.stringify(page, (_key, value) => value instanceof Date ? value.toISOString() : value))}
       authors={JSON.parse(JSON.stringify(authors, (_key, value) => value instanceof Date ? value.toISOString() : value))}

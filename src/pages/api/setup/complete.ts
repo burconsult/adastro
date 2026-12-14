@@ -1,28 +1,12 @@
+import { probeCoreSchema } from '@/lib/setup/core-schema';
 import type { APIRoute } from 'astro';
 import { isSupabaseAdminConfigured, supabaseAdmin } from '@/lib/supabase';
 import { resetAllSiteConfigCaches } from '@/lib/site-config';
 import { assertSetupApiAccess, SetupAccessError } from '@/lib/setup/gate';
 import {
   hasRequiredSetupEnv,
-  isMissingRelationError,
   SETUP_COMPLETION_KEY
 } from '@/lib/setup/runtime';
-
-const probeTable = async (tableName: string): Promise<boolean> => {
-  const { error } = await (supabaseAdmin as any)
-    .from(tableName)
-    .select('*', { head: true, count: 'exact' })
-    .limit(1);
-
-  if (!error) return true;
-  const message = String(error.message || '').toLowerCase();
-  if (
-    isMissingRelationError(message)
-  ) {
-    return false;
-  }
-  throw new Error(error.message);
-};
 
 const hasAdminUser = async (): Promise<boolean> => {
   const { data, error } = await supabaseAdmin.auth.admin.listUsers({
@@ -70,10 +54,10 @@ export const POST: APIRoute = async ({ request }) => {
       });
     }
 
-    const hasCoreSchema = await probeTable('site_settings');
-    if (!hasCoreSchema) {
+    const coreSchema = await probeCoreSchema();
+    if (!coreSchema.ready) {
       return new Response(JSON.stringify({
-        error: 'Core schema is not installed. Run Core Schema SQL first.'
+        error: [coreSchema.detail, coreSchema.action].join(' ')
       }), {
         status: 409,
         headers: {

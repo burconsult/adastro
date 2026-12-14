@@ -1,9 +1,10 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
+import ArchivePagination from "@/components/ArchivePagination.astro";
 import BlogPostGrid from "@/components/BlogPostGrid.astro";
 import ResponsiveImage from "@/components/ResponsiveImage.astro";
 import { AuthorRepository } from "@/lib/database/repositories/author-repository.js";
-import { PostRepository } from "@/lib/database/repositories/post-repository.js";
+import { getPublishedPostPage } from "@/lib/astro-helpers";
 import { getSiteContentPreferences, getSiteIdentity, getSiteLocaleConfig } from "@/lib/site-config";
 import { normalizeLocaleCode } from "@/lib/i18n/locales";
 import { getLocaleMessages, t } from "@/lib/i18n/runtime";
@@ -18,7 +19,6 @@ const localeMessages = getLocaleMessages(locale);
 
 const { slug } = Astro.params;
 const authorRepo = new AuthorRepository();
-const postRepo = new PostRepository();
 const contentPreferences = await getSiteContentPreferences();
 
 let author = await authorRepo.findBySlug(slug!);
@@ -30,19 +30,14 @@ if (!author) {
   return Astro.redirect('/404');
 }
 
-const posts = await postRepo.findWithFilters({
-  status: 'published',
-  authorId: author.id,
+const archive = await getPublishedPostPage({
   locale,
-  limit: contentPreferences.postsPerPage,
-  offset: 0
+  authorId: author.id,
+  perPage: contentPreferences.postsPerPage,
+  page: Astro.url.searchParams.get('page')
 });
-
-posts.sort((a, b) => {
-  const aDate = a.publishedAt || a.createdAt;
-  const bDate = b.publishedAt || b.createdAt;
-  return bDate.getTime() - aDate.getTime();
-});
+if (!archive) return new Response(null, { status: 404 });
+const { posts, pagination } = archive;
 
 const siteIdentity = await getSiteIdentity({ locale });
 const description = author.bio || `${t(localeMessages, 'core.author.descriptionPrefix', 'Posts written by')} ${author.name}.`;
@@ -93,5 +88,6 @@ const description = author.bio || `${t(localeMessages, 'core.author.descriptionP
       showTags={true}
       showCategories={true}
     />
+    <ArchivePagination pagination={pagination} />
   </section>
 </BaseLayout>

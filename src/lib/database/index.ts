@@ -120,6 +120,8 @@ export {
 // Astro helpers
 export {
   getPublishedPosts,
+  getPublishedPostPage,
+  normalizeSearchQuery,
   getPublishedPostBySlug,
   getPublishedPages,
   getPublishedPageBySlug,

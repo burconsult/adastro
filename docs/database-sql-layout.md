@@ -27,10 +27,17 @@ Path:
 - `infra/supabase/migrations/001_content_locales.sql`
 - `infra/supabase/migrations/002_locale_nb_bootstrap.sql`
 - `infra/supabase/migrations/003_nb_content_translation_hardening.sql`
+- `infra/supabase/migrations/004_analytics_retention_hardening.sql`
+- `infra/supabase/migrations/005_media_bucket_mime_types.sql`
+- `infra/supabase/migrations/006_auth_hardening_azure_mfa.sql`
+- `infra/supabase/migrations/007_function_acl_hardening.sql`
 - `infra/supabase/migrations/008_content_versioning.sql`
 - `infra/supabase/migrations/009_privileged_function_surface_hardening.sql`
 - `infra/supabase/migrations/010_scheduled_publishing.sql`
 - `infra/supabase/migrations/011_editorial_audit_trail.sql`
+- `infra/supabase/migrations/012_atomic_page_saves.sql`
+- `infra/supabase/migrations/013_scheduled_post_revisions.sql`
+- `infra/supabase/migrations/014_retire_content_template.sql`
 
 Migration notes:
 - `001_content_locales.sql` upgrades pre-locale installs by adding `posts.locale`/`pages.locale` and locale-scoped uniqueness (`UNIQUE(locale, slug)`).
@@ -40,6 +47,9 @@ Migration notes:
 - `009_privileged_function_surface_hardening.sql` removes the generic privileged settings reader, narrows public storage helpers to fixed bucket-name keys, and revokes direct access to trigger functions.
 - `010_scheduled_publishing.sql` synchronizes scheduled posts into a durable queue and installs an atomic, retrying one-minute worker through Supabase Cron.
 - `011_editorial_audit_trail.sql` adds an immutable admin-readable audit ledger, explicit grants, cursor indexes, and a bounded service-role retention worker.
+- `012_atomic_page_saves.sql` requires the version allocator from `008`. The service-only `save_page_with_sections` function locks the target, checks the expected author and timestamp when supplied, and writes the page, sections and snapshot in one transaction. Omitting sections retains them. An empty array clears them.
+- `013_scheduled_post_revisions.sql` adds `scheduled_post_revisions` with service-only access and registers `adastro-publish-scheduled-revisions` every minute. It depends on versioning, Supabase Cron and the audit ledger from `008`, `010` and `011`.
+- `014_retire_content_template.sql` replaces `content` in pages and version snapshots with `default` for body-only pages or `home`, `blog` or `landing` for section layouts based on the slug. It leaves all other templates and section rows alone and is safe to rerun.
 
 ### 3) Demo Data (optional)
 
@@ -122,14 +132,13 @@ Fresh install:
 
 Existing install upgrade:
 
-1. Apply any pending core upgrade migrations in numeric order (`001` -> `010`) as needed.
-2. Open `/setup` and confirm checks are green.
-3. Apply optional `seed.sql` only if you intentionally want demo content/settings additions.
-4. Activate features later so feature tables remain opt-in.
+1. Review pending core upgrades through `014` in numeric order. The Norwegian bootstrap migrations apply only to sites using that content path.
+2. On a site already current through `011`, run `012`, `013` and `014` in order before deploying the updated app. See [upgrade checks](../INSTALLATION.md#upgrading-an-existing-site).
+3. Confirm the database jobs and a page save and restore. Skip the demo seed when retaining existing site content and settings.
 
 ## Safety / Idempotency Notes
 
 - Core SQL files are written to be additive/idempotent (`IF NOT EXISTS`, guarded policy/trigger creation where possible).
 - Scheduled publishing uses Supabase Cron rather than hosting-provider cron so publication timing is consistent across Vercel and Netlify plans.
 - Feature SQL is isolated so deactivated features do not require their tables.
-- For non-empty databases, validate in `/setup` after applying SQL to confirm schema readiness before launch.
+- If setup re-entry is enabled, review `/setup` as an admin after applying SQL.

@@ -81,6 +81,8 @@ flowchart TD
 | Setup/install behavior | `src/lib/components/SetupWizard.tsx`, `src/lib/components/setup-wizard/*`, `src/pages/api/setup/*`, `src/middleware.ts` |
 | Post editor/media | `src/lib/components/PostEditor.tsx`, `src/lib/components/EditorJSEditor.tsx`, `src/pages/api/admin/media/upload.ts`, `src/lib/services/media-manager.ts` |
 | Feature toggle behavior | `src/lib/features/state.ts`, feature `settings.ts`, Admin settings UI |
-| Public page composition | `src/pages/*.astro`, `src/lib/database/repositories/page-repository.ts`, page sections |
+| Public page composition | `src/components/PageRenderer.astro`, `src/components/PageSections.astro`, `src/lib/pages/sections.ts` |
+| Page writes and history | `src/lib/pages/write.ts`, `src/lib/database/repositories/page-repository.ts`, `infra/supabase/migrations/012_atomic_page_saves.sql` |
+| Public archives and discovery | `src/lib/astro-helpers.ts`, `src/components/ArchivePagination.astro`, `src/lib/database/sitemap.ts`, `src/lib/database/navigation.ts` |
 | Theme behavior | `src/lib/themes/*`, `src/lib/site-config.ts`, `src/styles/*` |
 | MCP tooling surface | `src/pages/mcp.ts`, `src/lib/mcp/auth.ts`, `src/lib/mcp/server.ts` |

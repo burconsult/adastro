@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import type { SEOMetadata, OpenGraphData, TwitterCardData } from '../types/index.js';
 
 interface SEOMetadataEditorProps {
@@ -8,7 +8,7 @@ interface SEOMetadataEditorProps {
   postExcerpt: string;
   postContent?: string;
   postTags?: string[];
-  previewPathTemplate?: string;
+  previewPath: string;
   actions?: (controls: { disableAutoGenerate: () => void; autoGenerate: boolean }) => React.ReactNode;
 }
 
@@ -19,15 +19,28 @@ export const SEOMetadataEditor: React.FC<SEOMetadataEditorProps> = ({
   postExcerpt,
   postContent = '',
   postTags = [],
-  previewPathTemplate = '/articles/{slug}/',
+  previewPath,
   actions
 }) => {
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const [autoGenerate, setAutoGenerate] = useState(true);
+  // Opening an existing entry must not replace hand-edited metadata or create a local draft.
+  const [autoGenerate, setAutoGenerate] = useState(() => {
+    const title = postTitle.trim();
+    const excerpt = postExcerpt.trim();
+    return (!metadata.metaTitle || metadata.metaTitle === title.slice(0, 60))
+      && (!metadata.metaDescription || metadata.metaDescription === excerpt.slice(0, 160))
+      && (!metadata.openGraph?.title || metadata.openGraph.title === title.slice(0, 60))
+      && (!metadata.openGraph?.description || metadata.openGraph.description === excerpt.slice(0, 160))
+      && (!metadata.twitterCard?.title || metadata.twitterCard.title === title.slice(0, 70))
+      && (!metadata.twitterCard?.description || metadata.twitterCard.description === excerpt.slice(0, 200));
+  });
+  const source = useRef({ postTitle, postExcerpt, autoGenerate });
 
   // Auto-generate SEO fields from post data
   useEffect(() => {
-    if (!autoGenerate) return;
+    const previous = source.current;
+    source.current = { postTitle, postExcerpt, autoGenerate };
+    if (!autoGenerate || (previous.autoGenerate && previous.postTitle === postTitle && previous.postExcerpt === postExcerpt)) return;
 
     const titleFallback = postTitle?.trim().slice(0, 60) || '';
     const descriptionFallback = postExcerpt?.trim().slice(0, 160) || '';
@@ -42,13 +55,13 @@ export const SEOMetadataEditor: React.FC<SEOMetadataEditorProps> = ({
         ...(metadata.openGraph ?? {}),
         title: titleFallback,
         description: descriptionFallback,
-        type: 'article'
+        type: metadata.openGraph?.type || 'article'
       },
       twitterCard: {
         ...(metadata.twitterCard ?? {}),
         title: twitterTitle,
         description: twitterDescription,
-        card: 'summary_large_image'
+        card: metadata.twitterCard?.card || 'summary_large_image'
       }
     };
 
@@ -102,20 +115,6 @@ export const SEOMetadataEditor: React.FC<SEOMetadataEditorProps> = ({
       </span>
     );
   };
-
-  const slugPreview = (postTitle || 'post-title')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '') || 'post-title';
-
-  const resolvedPreviewPath = (() => {
-    const normalizedTemplate = (previewPathTemplate || '/articles/{slug}/').trim() || '/articles/{slug}/';
-    const withLeadingSlash = normalizedTemplate.startsWith('/') ? normalizedTemplate : `/${normalizedTemplate}`;
-    return withLeadingSlash.includes('{slug}')
-      ? withLeadingSlash.replaceAll('{slug}', slugPreview)
-      : withLeadingSlash;
-  })();
 
   return (
     <div className="seo-metadata-editor space-y-4">
@@ -374,7 +373,7 @@ export const SEOMetadataEditor: React.FC<SEOMetadataEditorProps> = ({
             {metadata.metaTitle || postTitle || 'Post Title'}
           </div>
           <div className="text-success text-sm">
-            https://yoursite.com{resolvedPreviewPath}
+            https://yoursite.com{previewPath}
           </div>
           <div className="text-muted-foreground text-sm">
             {metadata.metaDescription || postExcerpt || 'Post description will appear here...'}

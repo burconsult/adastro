@@ -1,42 +1,20 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro"
+import ArchivePagination from "@/components/ArchivePagination.astro"
 import BlogPostGrid from "@/components/BlogPostGrid.astro"
 import PageRenderer from "@/components/PageRenderer.astro"
 import CtaSection from "@/components/sections/CtaSection.astro"
-import { getPublishedPosts, calculatePagination, getPublishedPageBySlug } from "@/lib/database/index.js"
-import { getSiteContentPreferences, getSiteContentRouting } from "@/lib/site-config"
+import { getPublishedPostPage, getPublishedPageBySlug } from "@/lib/database/index.js"
+import { getSiteContentPreferences, getSiteContentRouting, getSiteLocaleConfig } from "@/lib/site-config"
 import { buildArticlesPagePath, DEFAULT_ARTICLE_ROUTING } from "@/lib/routing/articles"
 import { resolveSiteUrl } from "@/lib/url/site-url"
 
-export async function getStaticPaths() {
-  const contentPreferences = await getSiteContentPreferences()
-  const postsPerPage = contentPreferences.postsPerPage
-  const allPosts = await getPublishedPosts()
-  const totalPages = Math.ceil(allPosts.length / postsPerPage)
-
-  const paths = []
-  for (let page = 1; page <= totalPages; page++) {
-    paths.push({
-      params: { page: page.toString() },
-      props: {
-        currentPage: page,
-        totalPosts: allPosts.length
-      }
-    })
-  }
-
-  return paths
-}
-
-const { page } = Astro.params
-const { currentPage, totalPosts } = Astro.props
-const pageNum = parseInt(page!)
-const contentPreferences = await getSiteContentPreferences()
-const postsPerPage = contentPreferences.postsPerPage
-const offset = (pageNum - 1) * postsPerPage
-
-const posts = await getPublishedPosts(postsPerPage, offset)
-const pagination = calculatePagination(totalPosts, postsPerPage, pageNum)
+const { defaultLocale: locale } = await getSiteLocaleConfig()
+const { postsPerPage } = await getSiteContentPreferences()
+const archive = await getPublishedPostPage({ locale, perPage: postsPerPage, page: Astro.params.page })
+if (!archive) return new Response(null, { status: 404 })
+const { posts, pagination } = archive
+const pageNum = pagination.currentPage
 const contentRouting = await getSiteContentRouting()
 const articleRouting = {
   basePath: contentRouting.articleBasePath,
@@ -81,37 +59,7 @@ const showBlogPage = Boolean(blogPage && pageNum === 1)
       showCategories={true}
     />
 
-    {pagination.totalPages > 1 && (
-      <div class="mt-12 flex flex-wrap justify-center items-center gap-4">
-        {pagination.hasPrevPage && (
-          <a href={toArticlesPagePath(pagination.prevPage!)} data-astro-prefetch="hover" class="btn btn-outline">
-            ← Previous
-          </a>
-        )}
-
-        <div class="flex items-center gap-2">
-          {Array.from({ length: pagination.totalPages }, (_, i) => i + 1).map((pageIndex) => (
-            <a
-              href={toArticlesPagePath(pageIndex)}
-              data-astro-prefetch="hover"
-              class={`px-3 py-2 rounded-md text-sm transition-colors ${
-                pageIndex === pagination.currentPage
-                  ? 'bg-primary text-primary-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground hover:bg-muted'
-              }`}
-            >
-              {pageIndex}
-            </a>
-          ))}
-        </div>
-
-        {pagination.hasNextPage && (
-          <a href={toArticlesPagePath(pagination.nextPage!)} data-astro-prefetch="hover" class="btn btn-outline">
-            Next →
-          </a>
-        )}
-      </div>
-    )}
+    <ArchivePagination pagination={pagination} pageHref={toArticlesPagePath} />
 
     <CtaSection
       embedded={true}

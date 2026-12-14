@@ -1,21 +1,28 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { Dialog, DialogContent } from './ui/dialog';
 import { MediaUpload } from './MediaUpload';
 import { useToast } from '@/lib/components/ui/toast';
 import type { MediaAsset } from '../types/index.js';
 import type { MediaOptimizationResult } from '../services/media-manager.js';
 import { Check, FileText, ImageIcon, X } from 'lucide-react';
 
+const PAGE_SIZE = 24;
+
 interface MediaManagerProps {
+  mediaType?: 'image' | 'video';
   onSelect: (media: MediaAsset) => void;
   onClose: () => void;
 }
 
 export const MediaManager: React.FC<MediaManagerProps> = ({
+  mediaType = 'image',
   onSelect,
   onClose
 }) => {
   const { toast } = useToast();
   const [mediaAssets, setMediaAssets] = useState<MediaAsset[]>([]);
+  const [offset, setOffset] = useState(0);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedAsset, setSelectedAsset] = useState<MediaAsset | null>(null);
@@ -25,7 +32,8 @@ export const MediaManager: React.FC<MediaManagerProps> = ({
     try {
       setLoading(true);
       setError(null);
-      const response = await fetch('/api/admin/media');
+      setSelectedAsset(null);
+      const response = await fetch(`/api/admin/media?mimeType=${mediaType}&limit=${PAGE_SIZE}&offset=${offset}`);
       if (response.ok) {
         const data = await response.json();
         const list = Array.isArray(data?.assets)
@@ -33,16 +41,10 @@ export const MediaManager: React.FC<MediaManagerProps> = ({
           : Array.isArray(data)
             ? data
             : [];
-        const normalized: MediaAsset[] = list.map(deserializeMediaAsset);
+        const normalized: MediaAsset[] = list.map(deserializeMediaAsset).filter((asset: MediaAsset) => asset.mimeType?.startsWith(`${mediaType}/`));
+        setTotal(data.total ?? normalized.length);
         setMediaAssets(normalized);
-        if (normalized.length > 0) {
-          setSelectedAsset(prev => {
-            if (!prev) return normalized[0];
-            return normalized.find(asset => asset.id === prev.id) || normalized[0] || null;
-          });
-        } else {
-          setSelectedAsset(null);
-        }
+        setSelectedAsset(normalized[0] ?? null);
       } else {
         const payload = await response.json().catch(() => null);
         throw new Error(payload?.message || 'Failed to load media assets');
@@ -58,7 +60,7 @@ export const MediaManager: React.FC<MediaManagerProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [mediaType, offset, toast]);
 
   useEffect(() => {
     loadMediaAssets();
@@ -67,6 +69,12 @@ export const MediaManager: React.FC<MediaManagerProps> = ({
   const handleUploadComplete = useCallback((result: MediaOptimizationResult) => {
     // Add the new asset to the list
     const normalized = deserializeMediaAsset(result.public ?? result.original);
+    if (!normalized.mimeType.startsWith(`${mediaType}/`)) {
+      toast({ variant: 'destructive', title: `Choose a valid ${mediaType} file.` });
+      return;
+    }
+    setError(null);
+    setTotal((count) => count + 1);
     setMediaAssets(prev => [normalized, ...prev.filter(asset => asset.id !== normalized.id)]);
     setSelectedAsset(normalized);
     setView('grid');
@@ -75,7 +83,7 @@ export const MediaManager: React.FC<MediaManagerProps> = ({
       title: 'Upload complete',
       description: `${normalized.filename} is ready to use.`,
     });
-  }, [toast]);
+  }, [mediaType, toast]);
 
   const handleSelect = useCallback(() => {
     if (selectedAsset) {
@@ -101,18 +109,14 @@ export const MediaManager: React.FC<MediaManagerProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto">
-      <div className="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">
-        {/* Backdrop */}
-        <div
-          className="fixed inset-0 z-40 bg-foreground/20 backdrop-blur-sm transition-opacity"
-          onClick={onClose}
-        />
-
-        {/* Modal */}
-        <div className="inline-block w-full max-w-6xl my-8 overflow-hidden rounded-xl border border-border bg-card p-6 text-left align-middle text-card-foreground shadow-xl transition-all relative z-50">
+    <Dialog open onOpenChange={(next) => { if (!next) onClose(); }}>
+      <DialogContent
+        aria-label="Media Library"
+        containerClassName="p-4"
+        className="max-h-[90vh] max-w-6xl overflow-y-auto"
+      >
           {/* Header */}
-          <div className="mb-6 flex items-center justify-between border-b border-border pb-4">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
             <h3 className="text-lg font-semibold">Media Library</h3>
             <div className="flex items-center gap-3">
               <div className="flex items-center gap-1 rounded-md border border-border bg-background p-1">
@@ -129,6 +133,7 @@ export const MediaManager: React.FC<MediaManagerProps> = ({
                 </button>
                 <button
                   type="button"
+                  disabled={loading}
                   onClick={() => setView('upload')}
                   className={`rounded-md px-3 py-1 text-sm transition-colors ${
                     view === 'upload'
@@ -155,6 +160,7 @@ export const MediaManager: React.FC<MediaManagerProps> = ({
             {view === 'upload' ? (
               <div className="max-w-2xl mx-auto">
                 <MediaUpload
+                  accept={`${mediaType}/*`}
                   onUploadComplete={handleUploadComplete}
                   onError={(uploadError) => {
                     const message = uploadError instanceof Error ? uploadError.message : 'Upload failed.';
@@ -193,7 +199,9 @@ export const MediaManager: React.FC<MediaManagerProps> = ({
                   ) : (
                     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
                       {mediaAssets.map(asset => (
-                        <div
+                        <button
+                          type="button"
+                          aria-pressed={asset.id === selectedAsset?.id}
                           key={asset.id}
                           className={`group relative cursor-pointer overflow-hidden rounded-lg border-2 transition-colors ${
                             selectedAsset?.id === asset.id
@@ -228,7 +236,7 @@ export const MediaManager: React.FC<MediaManagerProps> = ({
                               <Check className="h-4 w-4" />
                             </div>
                           )}
-                        </div>
+                        </button>
                       ))}
                     </div>
                   )}
@@ -325,9 +333,19 @@ export const MediaManager: React.FC<MediaManagerProps> = ({
           </div>
 
           {/* Footer */}
-          <div className="flex items-center justify-between mt-6 pt-4 border-t border-border">
-            <div className="text-sm text-muted-foreground">
-              {mediaAssets.length} file{mediaAssets.length !== 1 ? 's' : ''} in library
+          <div className="flex flex-wrap items-center justify-between gap-3 mt-6 pt-4 border-t border-border">
+            <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              {total} {mediaType}{total !== 1 ? 's' : ''}
+              {view === 'grid' && total > PAGE_SIZE && (
+                <>
+                  <button type="button" className="btn btn-outline btn-sm" disabled={loading || offset === 0} onClick={() => setOffset(offset - PAGE_SIZE)}>
+                    Previous
+                  </button>
+                  <button type="button" className="btn btn-outline btn-sm" disabled={loading || offset + PAGE_SIZE >= total} onClick={() => setOffset(offset + PAGE_SIZE)}>
+                    Next
+                  </button>
+                </>
+              )}
             </div>
             <div className="flex items-center gap-3">
               <button
@@ -337,7 +355,7 @@ export const MediaManager: React.FC<MediaManagerProps> = ({
               >
                 Cancel
               </button>
-              {selectedAsset && view === 'grid' && (
+              {selectedAsset && !loading && !error && view === 'grid' && (
                 <button
                   type="button"
                   onClick={handleSelect}
@@ -348,9 +366,8 @@ export const MediaManager: React.FC<MediaManagerProps> = ({
               )}
             </div>
           </div>
-        </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 };
 

@@ -20,7 +20,7 @@ export interface UpdatePageSection {
   orderIndex?: number;
 }
 
-export type PageSectionInput = Omit<CreatePageSection, 'pageId'>;
+export type PageSectionInput = Omit<CreatePageSection, 'pageId'> & { id?: string };
 
 export class PageSectionRepository extends BaseRepository<PageSection, CreatePageSection, UpdatePageSection> {
   constructor(useAdmin = false) {
@@ -74,45 +74,9 @@ export class PageSectionRepository extends BaseRepository<PageSection, CreatePag
           .eq('page_id', pageId)
           .order('order_index', { ascending: true });
 
-        if (result.data) {
-          result.data = result.data.map((row) => this.mapFromDatabase(row));
-        }
-
-        return result;
+        return { ...result, data: result.data?.map((row) => this.mapFromDatabase(row)) ?? null };
       },
       'findByPageId page_sections'
-    );
-  }
-
-  async replaceForPage(pageId: string, sections: PageSectionInput[]): Promise<PageSection[]> {
-    return this.db.executeArrayQuery(
-      async (client) => {
-        await client.from('page_sections').delete().eq('page_id', pageId);
-
-        if (sections.length === 0) {
-          return { data: [], error: null };
-        }
-
-        const payload = sections.map((section, index) => ({
-          page_id: pageId,
-          type: section.type,
-          content: section.content ?? {},
-          order_index: section.orderIndex ?? index
-        }));
-
-        const result = await client
-          .from('page_sections')
-          .insert(payload)
-          .select()
-          .order('order_index', { ascending: true });
-
-        if (result.data) {
-          result.data = result.data.map((row) => this.mapFromDatabase(row));
-        }
-
-        return result;
-      },
-      'replaceForPage page_sections'
     );
   }
 }

@@ -3,6 +3,7 @@ import { requireAuthor } from '@/lib/auth/auth-helpers';
 import { PostRepository } from '@/lib/database/repositories/post-repository';
 import { NotFoundError } from '@/lib/database/connection';
 import { recordAuditEvent } from '@/lib/audit';
+import { postEditConditions, postEditError } from '@/lib/editorial/post-write';
 
 const canAccessPost = async (postRepo: PostRepository, postId: string, user: Awaited<ReturnType<typeof requireAuthor>>) => {
   const post = await postRepo.findByIdWithRelations(postId);
@@ -97,7 +98,8 @@ export const POST: APIRoute = async ({ params, request }) => {
 
     const restored = await postRepo.restoreVersion(id, versionId, {
       actorAuthorId: user.authorId ?? null,
-      preserveAuthorId: user.role === 'author'
+      preserveAuthorId: user.role === 'author',
+      ...postEditConditions(data.expectedUpdatedAt, access.post?.updatedAt, user)
     });
     await recordAuditEvent({
       actor: user,
@@ -112,6 +114,8 @@ export const POST: APIRoute = async ({ params, request }) => {
       headers: { 'Content-Type': 'application/json' }
     });
   } catch (error) {
+    const response = postEditError(error);
+    if (response) return response;
     const notFound = error instanceof NotFoundError;
     if (!notFound) {
       console.error('Error restoring post version:', error);
