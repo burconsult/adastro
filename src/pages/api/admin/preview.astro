@@ -25,7 +25,7 @@ const archive = isArchive
   ? await getPublishedPostPage({ locale, perPage: (await getSiteContentPreferences()).postsPerPage })
   : null;
 ---
-<BaseLayout preview hideFooterNewsletter title={draft.kind === 'post' ? draft.post.title : draft.page.title}>
+<BaseLayout preview previewTheme={draft.theme} hideFooterNewsletter title={draft.kind === 'post' ? draft.post.title : draft.page.title}>
   {draft.kind === 'post' ? (
     <PostArticle post={draft.post} locale={locale} articlesIndexPath={buildArticlesIndexPath(routing)} preview />
   ) : (

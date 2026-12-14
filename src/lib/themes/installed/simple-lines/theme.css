@@ -26,7 +26,7 @@
   --input: 0 0% 9%;
   --ring: 40 62% 53%;
   --link: 0 0% 7%;
-  --link-hover: 40 62% 53%;
+  --link-hover: 36 72% 30%;
   --inverse: 0 0% 7%;
   --inverse-foreground: 15 100% 98%;
   --surface-1: 0 0% 100%;
@@ -61,6 +61,13 @@
   --sidebar-ring: 40 62% 53%;
   --font-body: "IBM Plex Mono", "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
   --font-heading: "Cormorant Garamond", "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, serif;
+  --heading-weight: 600;
+  --display-scale: 1.08;
+  --display-tracking: -.026em;
+  --motion-duration: 280ms;
+  --motion-lift: 1px;
+  --orbit-period: 15s;
+  --hero-accent: 38 84% 79%;
 }
 
 .dark[data-theme="simple-lines"] {

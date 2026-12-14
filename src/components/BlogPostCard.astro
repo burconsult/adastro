@@ -1,4 +1,5 @@
 ---
+import ArticleArrow from './ArticleArrow.astro';
 import ArticleCover from './ArticleCover.astro';
 import ResponsiveImage from './ResponsiveImage.astro';
 import { articleExcerpt } from './article-text';
@@ -63,7 +64,14 @@ const compact = variant === 'compact';
         <time datetime={date.toISOString()}>
           {date.toLocaleDateString(toIntlLocale(locale), { day: 'numeric', month: 'short', year: 'numeric' })}
         </time>
-        {post.audioAsset?.url && <span><span aria-hidden="true">♫</span> {t(messages, 'core.blog.audioBadge', 'Audio')}</span>}
+        {post.audioAsset?.url && (
+          <span class="inline-flex items-center gap-1">
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+              <path d="M2 7v2m3-5v8M8 2v12m3-9v6m3-4v2"/>
+            </svg>
+            {t(messages, 'core.blog.audioBadge', 'Audio')}
+          </span>
+        )}
       </div>
       <h2>
         <a class="story-link" href={href} data-astro-prefetch="hover">{post.title}</a>
@@ -80,7 +88,7 @@ const compact = variant === 'compact';
         </div>
       )}
       {!compact && (
-        <span aria-hidden="true" class="read">{t(messages, 'core.blog.readMore', 'Read more')} →</span>
+        <span aria-hidden="true" class="read">{t(messages, 'core.blog.readMore', 'Read more')} <ArticleArrow /></span>
       )}
     </div>
   </article>
@@ -101,6 +109,7 @@ const compact = variant === 'compact';
   .art {
     overflow: hidden;
     aspect-ratio: 16 / 10;
+    border-radius: var(--radius-lg);
     background: hsl(var(--muted));
   }
   .art :global(picture), .art :global(img) { width: 100%; height: 100%; object-fit: cover; }
@@ -125,14 +134,15 @@ const compact = variant === 'compact';
   }
   .meta a { font-weight: 600; color: hsl(var(--foreground)); }
   h2 {
-    font-family: var(--font-body);
+    font-family: var(--font-heading);
     font-size: clamp(1.25rem, 2.2vw, 1.625rem);
     line-height: 1.16;
-    font-weight: 600;
-    letter-spacing: -.025em;
+    font-weight: var(--heading-weight);
+    letter-spacing: var(--display-tracking);
     text-wrap: pretty;
     color: hsl(var(--foreground));
   }
+  h2:lang(zh) { letter-spacing: 0; }
   a { color: inherit; }
   a:hover, a:focus-visible {
     text-decoration: underline;
@@ -140,7 +150,7 @@ const compact = variant === 'compact';
     text-underline-offset: .16em;
   }
   .story-link::after { content: ''; position: absolute; inset: 0; }
-  .story-link:focus-visible::after { outline: 3px solid hsl(var(--ring)); outline-offset: 4px; }
+  .story-link:focus-visible::after { outline: var(--border-width-focus) solid hsl(var(--ring)); outline-offset: 4px; }
   .meta a, .keywords a { position: relative; z-index: 1; }
   .read { color: hsl(var(--link)); font-weight: 600; margin-top: auto; }
   .compact { flex-direction: row; gap: clamp(.875rem, 1.7vw, 1.375rem); }
@@ -153,7 +163,7 @@ const compact = variant === 'compact';
   .compact .summary { gap: .4rem; }
   .compact h2 { font-size: clamp(1.125rem, 1.85vw, 1.375rem); }
   @media (prefers-reduced-motion: no-preference) and (hover: hover) {
-    .art :global(img) { transition: transform .4s cubic-bezier(.2,.7,.3,1); }
+    .art :global(img) { transition: transform calc(var(--motion-duration) * 1.5) cubic-bezier(.2,.7,.3,1); }
     .story:has(.story-link:hover) .art :global(img) { transform: scale(1.04); }
   }
 </style>

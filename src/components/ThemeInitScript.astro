@@ -41,11 +41,18 @@ const {
         ? root.dataset.theme.trim()
         : 'adastro';
       const serverMode = normalizeMode(root.dataset.themeMode) || 'system';
-      const previewPreset = localStorage.getItem(PREVIEW_PRESET_KEY)?.trim() || null;
-      const previewMode = normalizeMode(localStorage.getItem(PREVIEW_MODE_KEY));
+      root.dataset.themeModeDefault = serverMode;
+      const read = (key) => {
+        try { return localStorage.getItem(key); } catch { return null; }
+      };
+      const requested = read(PREVIEW_PRESET_KEY)?.trim();
+      const previewPreset = requested && (requested === 'adastro' || Object.hasOwn(themeStylesheetUrls, requested))
+        ? requested
+        : null;
+      const previewMode = previewPreset && normalizeMode(read(PREVIEW_MODE_KEY));
 
       const preset = previewPreset || serverPreset;
-      const storedMode = allowModeLocal ? (localStorage.getItem(MODE_KEY) || localStorage.getItem(LEGACY_MODE_KEY)) : null;
+      const storedMode = allowModeLocal ? (read(MODE_KEY) || read(LEGACY_MODE_KEY)) : null;
       const modeSetting = previewMode || normalizeMode(storedMode) || serverMode;
 
       const ensureThemeAsset = (href, kind) => {
@@ -54,6 +61,7 @@ const {
 
         const link = document.createElement('link');
         link.rel = 'stylesheet';
+        link.setAttribute('blocking', 'render');
         link.href = href;
         link.dataset.themeAsset = kind;
         document.head.appendChild(link);
@@ -83,10 +91,6 @@ const {
       }
       root.classList.toggle('dark', mode === 'dark');
       root.style.colorScheme = mode === 'dark' ? 'dark' : 'light';
-
-      if (allowModeLocal && !previewMode && (mode === 'dark' || mode === 'light')) {
-        localStorage.setItem(MODE_KEY, modeSetting);
-      }
     } catch {
       // Avoid blocking render on theme init failures.
     }

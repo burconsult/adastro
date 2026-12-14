@@ -10,7 +10,7 @@ import { getNavigationPageTitles } from "@/lib/database/navigation";
 import { resolveArticleNavigationHref } from "@/lib/routing/articles";
 import { isFeatureActive } from "@/lib/features/state";
 import { authService } from "@/lib/auth/auth-helpers";
-import { getSiteContentRouting, getSiteCustomScripts, getSiteExternalAnalytics, getSiteIdentity, getSiteLocaleConfig, getSiteNavigation, getSiteSeoDefaults, getSiteSocialProfiles, getSiteTheme } from "@/lib/site-config";
+import { getSiteContentRouting, getSiteCustomScripts, getSiteExternalAnalytics, getSiteIdentity, getSiteLocaleConfig, getSiteNavigation, getSiteSeoDefaults, getSiteSocialProfiles, getSiteTheme, type SiteTheme } from "@/lib/site-config";
 import { shouldRenderExternalAnalytics } from "@/lib/analytics/external-providers";
 import { buildLocalizedPath, localizeHref, normalizeLocaleCode, toHtmlLang, toOpenGraphLocale } from "@/lib/i18n/locales";
 import { getCoreLocalePacks } from "@/lib/i18n/catalog";
@@ -37,13 +37,17 @@ type Props = {
   hideFooterNewsletter?: boolean;
   enableToastHost?: boolean;
   preview?: boolean;
+  previewTheme?: Partial<SiteTheme>;
 }
 
 const siteLocaleConfig = await getSiteLocaleConfig();
 const currentLocale = normalizeLocaleCode(Astro.locals.locale, siteLocaleConfig.defaultLocale);
 const siteIdentity = await getSiteIdentity({ locale: currentLocale });
 const siteNavigation = await getSiteNavigation();
-const siteTheme = await getSiteTheme();
+const configuredTheme = await getSiteTheme();
+const siteTheme = Astro.props.preview === true
+  ? { ...configuredTheme, ...Astro.props.previewTheme }
+  : configuredTheme;
 const activeThemeStylesheetUrl = getThemeStylesheetUrl(siteTheme.preset);
 const activeThemeFontStylesheetUrl = getThemeFontStylesheetUrl(siteTheme.preset);
 const activeThemeFontPreloadUrls = getThemeFontPreloadUrls(siteTheme.preset);
@@ -487,7 +491,7 @@ const localeNotice = localeNoticeCode === 'post-unavailable'
       <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 p-4">
         <a href={localizedHomeHref} data-astro-prefetch="hover" class="group flex items-center gap-2">
           <img src={siteIdentity.logoUrl} alt={`${siteIdentity.title} logo`} class="h-8 w-8" />
-          <span class="text-xl font-semibold tracking-tight text-foreground group-hover:text-primary transition">
+          <span class="text-xl font-semibold tracking-tight text-foreground group-hover:text-link transition">
             {siteIdentity.title}
           </span>
         </a>

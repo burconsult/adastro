@@ -25,8 +25,8 @@
   --border-strong: 153 32% 28%;
   --input: 151 86% 26%;
   --ring: 28 96% 51%;
-  --link: 28 96% 51%;
-  --link-hover: 151 86% 31%;
+  --link: 23 94% 31%;
+  --link-hover: 151 86% 22%;
   --inverse: 153 90% 12%;
   --inverse-foreground: 63 72% 95%;
   --surface-1: 0 0% 100%;
@@ -61,6 +61,13 @@
   --elevation-2xl: 14px 14px 0 hsl(var(--foreground) / 0.32);
   --font-body: "IBM Plex Sans", "Avenir Next", "Segoe UI", Arial, sans-serif;
   --font-heading: "Archivo Black", "Arial Black", "Impact", sans-serif;
+  --heading-weight: 400;
+  --display-scale: 0.84;
+  --display-tracking: -.052em;
+  --motion-duration: 140ms;
+  --motion-lift: 3px;
+  --orbit-period: 8s;
+  --hero-accent: 30 100% 65%;
 }
 
 :root[data-theme="brutalist-grid"] .card,

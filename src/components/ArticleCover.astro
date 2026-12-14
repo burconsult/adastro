@@ -1,5 +1,4 @@
 ---
-import '@fontsource/instrument-serif/400.css';
 import ResponsiveImage from './ResponsiveImage.astro';
 import { buildLocalizedPath, toIntlLocale } from '@/lib/i18n/locales';
 import { getLocaleMessages, t } from '@/lib/i18n/runtime';
@@ -33,7 +32,7 @@ const headlineLength = Array.from(post.title).length;
         width={dimensions?.width || 1600}
         height={dimensions?.height || 900}
         priority
-        sizes="(max-width: 767px) calc(100vw - 2.5rem), (max-width: 1152px) 52vw, 582px"
+        sizes="(max-width: 767px) calc(100vw - 2.5rem), min(74vw, 52rem)"
       />
     </div>
   )}
@@ -93,15 +92,16 @@ const headlineLength = Array.from(post.title).length;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: clamp(1.25rem, 4vw, 3.5rem);
-    border-block: 1px solid hsl(var(--foreground) / .7);
+    border-block: var(--border-width-default) solid hsl(var(--foreground) / .7);
     padding-block: clamp(1.25rem, 3.6vw, 2.75rem);
     color: hsl(var(--foreground));
   }
   .art {
     position: relative;
     overflow: hidden;
-    min-width: 0;
+    width: 100%;
     aspect-ratio: 16 / 9;
+    border-radius: var(--radius-lg);
     background: hsl(var(--muted));
   }
   .art :global(img) {
@@ -112,6 +112,7 @@ const headlineLength = Array.from(post.title).length;
     object-fit: cover;
   }
   .copy {
+    container-type: inline-size;
     display: flex;
     align-items: flex-start;
     justify-content: center;
@@ -152,7 +153,7 @@ const headlineLength = Array.from(post.title).length;
     inset: 0;
   }
   .story-link:focus-visible::after {
-    outline: 3px solid hsl(var(--ring));
+    outline: var(--border-width-focus) solid hsl(var(--ring));
     outline-offset: 4px;
   }
   .story-link:hover { text-decoration: none; }
@@ -162,15 +163,16 @@ const headlineLength = Array.from(post.title).length;
   }
   .headline { max-width: 100%; }
   .headline :is(h1,h2) {
-    font-family: 'Instrument Serif', Georgia, serif;
-    font-size: clamp(2.9rem, 10vw, 5.75rem);
-    font-weight: 400;
-    line-height: .99;
-    letter-spacing: -.035em;
+    --headline-size: clamp(2.35rem, 15cqi, 4.75rem);
+    font-family: var(--font-heading);
+    font-size: calc(var(--headline-size) * var(--display-scale));
+    font-weight: var(--heading-weight);
+    line-height: 1.08;
+    letter-spacing: var(--display-tracking);
     text-wrap: balance;
   }
-  .long :is(h1,h2) { font-size: clamp(2.35rem, 7.8vw, 4rem); line-height: 1.04; }
-  .extended :is(h1,h2) { font-size: clamp(2rem, 6.9vw, 3.25rem); }
+  .long :is(h1,h2) { --headline-size: clamp(2rem, 11.5cqi, 3.5rem); }
+  .extended :is(h1,h2) { --headline-size: clamp(1.75rem, 10cqi, 3rem); }
   .headline :is(h1,h2):lang(zh) { letter-spacing: 0; line-height: 1.18; }
   .deck {
     max-width: 50ch;
@@ -196,18 +198,13 @@ const headlineLength = Array.from(post.title).length;
   }
   @media (min-width: 48rem) {
     .cover--illustrated { grid-template-columns: minmax(0, 1.23fr) minmax(0, 1fr); }
-    .art {
-      aspect-ratio: auto;
-      min-height: clamp(19rem, 35vw, 27rem);
-    }
+    /* Keep a long title or a wide typeface from stretching the crop. */
+    .art { aspect-ratio: 4 / 3; align-self: center; }
     .copy { padding-block: 1rem; }
-    .headline :is(h1,h2) { font-size: clamp(3.25rem, 7.5vw, 5.75rem); }
-    .long :is(h1,h2) { font-size: clamp(2.6rem, 4.65vw, 3.5rem); }
-    .extended :is(h1,h2) { font-size: clamp(2.25rem, 4.2vw, 3.25rem); }
   }
   @media (prefers-reduced-motion: no-preference) and (hover: hover) {
-    .read svg, .art :global(img) { transition: transform .45s cubic-bezier(.2,.7,.3,1); }
+    .read svg, .art :global(img) { transition: transform calc(var(--motion-duration) * 1.5) cubic-bezier(.2,.7,.3,1); }
     .cover:has(.story-link:hover) .art :global(img) { transform: scale(1.025); }
-    .cover:has(.story-link:hover) .read svg { transform: translateX(.375rem); }
+    .cover:has(.story-link:hover) .read svg { transform: translateX(calc(var(--motion-lift) * 2)); }
   }
 </style>

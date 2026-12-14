@@ -26,7 +26,7 @@
   --input: 216 20% 88%;
   --ring: 221 83% 53%;
   --link: 221 83% 53%;
-  --link-hover: 165 70% 45%;
+  --link-hover: 165 77% 23%;
   --inverse: 222 45% 12%;
   --inverse-foreground: 210 40% 98%;
   --surface-1: 0 0% 100%;
@@ -61,6 +61,13 @@
   --elevation-2xl: 0 30px 52px hsl(var(--foreground) / 0.24);
   --font-body: "Outfit", "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   --font-heading: "Sora", "Space Grotesk", "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --heading-weight: 600;
+  --display-scale: 0.93;
+  --display-tracking: -.045em;
+  --motion-duration: 170ms;
+  --motion-lift: 3px;
+  --orbit-period: 8s;
+  --hero-accent: 166 88% 70%;
 }
 
 .dark[data-theme="pulse"] {

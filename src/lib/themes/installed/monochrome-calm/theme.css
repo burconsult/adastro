@@ -26,7 +26,7 @@
   --input: 60 3.4% 82.5%;
   --ring: 60 2.1% 46.9%;
   --link: 60 2.7% 29%;
-  --link-hover: 60 3.6% 73.1%;
+  --link-hover: 60 4% 15%;
   --inverse: 60 4.4% 17.6%;
   --inverse-foreground: 60 10% 96.1%;
   --surface-1: 0 0% 100%;
@@ -61,6 +61,13 @@
   --sidebar-ring: 60 2.1% 46.9%;
   --font-body: 'Montserrat', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-heading: 'Libre Baskerville', 'Georgia', 'Times New Roman', serif;
+  --heading-weight: 700;
+  --display-scale: 0.86;
+  --display-tracking: -.038em;
+  --motion-duration: 300ms;
+  --motion-lift: 1px;
+  --orbit-period: 17s;
+  --hero-accent: 54 14% 89%;
 }
 
 .dark[data-theme="monochrome-calm"] {

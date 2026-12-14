@@ -7,6 +7,24 @@ metadata so it can be activated from the admin dashboard.
 Theme packages must not rely on remote font or stylesheet URLs. If a theme
 needs custom typography, use local font assets or local build-managed imports.
 
+## Visual editor and public pages
+
+The editor, private preview and published pages use the same section styles. Pages store design choices, while the theme determines font families, colors, shape and motion. Both heading scales use `--font-heading`. Body copy and controls use `--font-body`. The cinematic hero and Ink surface pair `--inverse` with `--inverse-foreground`.
+
+The following optional variables inherit core defaults. Define them once on the theme root when both display modes share the same values. Use the theme’s dark selector for any overrides.
+
+| Variable | Example | Purpose |
+| --- | --- | --- |
+| `--heading-weight` | `600` | Weight available in the active heading family. Match its preload. |
+| `--display-scale` | `0.97` | Multiplier for large titles. Wider faces often benefit from a smaller value. |
+| `--display-tracking` | `-.042em` | Letter spacing for display type. |
+| `--hero-accent` | `267 90% 85%` | HSL channels for actions on the inverse surface and Orbit highlights. Check contrast against `--inverse`. |
+| `--motion-duration` | `190ms` | Duration of short transitions. |
+| `--motion-lift` | `2px` | Distance a control moves on hover. |
+| `--orbit-period` | `10s` | Base duration for the Orbit animation. |
+
+Use Fontsource imports with Unicode ranges in the theme font pack. Avoid importing families in shared components. The core AdAstro theme uses system fonts. Run `npm run ci:check-theme-tokens` and check light, dark and reduced-motion modes before activating a change. Older packages inherit the additional variables automatically.
+
 ## Package Structure
 
 ```

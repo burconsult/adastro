@@ -81,6 +81,73 @@ describe('Visual page editor', () => {
     expect(button('Undo')).toBeDisabled();
   });
 
+  it('defaults to the theme scale on the home hero and grid, preserving explicit choices until reset', async () => {
+    const { button, click, editor } = await openEditor();
+    expect(button('theme')).toHaveAttribute('aria-pressed', 'true');
+    click('editorial');
+    click(/Highlights/);
+    expect(button('theme')).toHaveAttribute('aria-pressed', 'true');
+    click(/Start here/);
+    expect(button('editorial')).toHaveAttribute('aria-pressed', 'true');
+    click('Reset design');
+    expect(button('theme')).toHaveAttribute('aria-pressed', 'true');
+    await editor.findByTitle('Desktop visual canvas');
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('flags a small library image only when it fills the cinematic hero', async () => {
+    const sections = page.sections!.map(section => section.type === 'hero' ? {
+      ...section, content: { ...section.content, imageWidth: 800, imageHeight: 460 }
+    } : section);
+    const { click, editor } = await openEditor({ sections });
+    expect(editor.getByText(/800 × 460 pixels/)).toBeInTheDocument();
+    click('split');
+    expect(editor.queryByText(/800 × 460 pixels/)).toBeNull();
+    await editor.findByTitle('Desktop visual canvas');
+  });
+
+  it('keeps mode changes local to the canvas without dirtying or reloading the draft', async () => {
+    const { button, click, editor } = await openEditor();
+    const frame = await editor.findByTitle<HTMLIFrameElement>('Desktop visual canvas');
+    const root = frame.contentDocument!.documentElement;
+    click('Preview in dark mode');
+    expect(root).toHaveClass('dark');
+    expect(document.documentElement).not.toHaveClass('dark');
+    click('Phone');
+    expect(root.dataset.themeMode).toBe('dark');
+    click('Preview in light mode');
+    expect(root).not.toHaveClass('dark');
+    expect(button('Save changes')).toBeDisabled();
+    expect(button('Undo')).toBeDisabled();
+    expect(preview).toHaveBeenCalledOnce();
+  });
+
+  it('previews an orbit pause and restores automatic focus without changing other design choices', async () => {
+    const hero = '<div class="page-hero"><label class="orbit-control"><input type="checkbox"></label></div>';
+    preview.mockResolvedValueOnce(new Response(hero, { headers: { 'X-AdAstro-Preview': '1' } }));
+    const { button, click, editor } = await openEditor();
+    const frame = await editor.findByTitle<HTMLIFrameElement>('Desktop visual canvas');
+    await editor.findByRole('button', { name: 'Pause preview motion' });
+    click('Pause preview motion');
+    expect(frame.contentDocument!.querySelector('input')).toBeChecked();
+    expect(button('Save changes')).toBeDisabled();
+    expect(preview).toHaveBeenCalledOnce();
+    click('Play preview motion');
+    expect(frame.contentDocument!.querySelector('input')).not.toBeChecked();
+    click('editorial');
+    const focus = editor.getByRole('slider', { name: 'Image focus' });
+    expect(focus).toHaveAttribute('aria-valuetext', 'Auto');
+    fireEvent.change(focus, { target: { value: '75' } });
+    expect(focus).toHaveAttribute('aria-valuetext', '75%');
+    click('Use automatic focus');
+    expect(focus).toHaveAttribute('aria-valuetext', 'Auto');
+    click('Save changes');
+    await editor.findByText('No changes');
+    expect(save.mock.calls[0][0].sections[0].content).toEqual({
+      ...page.sections![0].content, design: { typography: 'editorial' }
+    });
+  });
+
   it('rejects non-preview responses and retries with the current unsaved content', async () => {
     preview.mockResolvedValueOnce(new Response('<html>Sign in</html>'));
     const { editor, click, change } = await openEditor();

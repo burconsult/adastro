@@ -52,7 +52,7 @@ const showBlogPage = Boolean(blogPage && pageNum === 1);
   ) : (
     <section class="mx-auto max-w-6xl px-5 py-10 sm:px-7 sm:py-14 lg:px-8">
       <header class="mx-auto max-w-3xl text-center">
-        <h1 id="blog-title" class="text-3xl font-semibold tracking-tight text-foreground sm:text-5xl">{t(localeMessages, 'core.blog.title', 'Articles')}</h1>
+        <h1 id="blog-title" class="text-3xl wrap-anywhere tracking-[var(--display-tracking)] text-foreground sm:text-5xl">{t(localeMessages, 'core.blog.title', 'Articles')}</h1>
         <p class="mt-4 text-base text-muted-foreground">
           {t(localeMessages, 'core.blog.pagination.pageOf', 'Page {current} of {total}.')
             .replace('{current}', String(pageNum))

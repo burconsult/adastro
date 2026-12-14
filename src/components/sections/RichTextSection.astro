@@ -14,7 +14,7 @@ const safeHtml = sanitizeHtml(applyArticleBasePathToHtml(bodyHtml, {
 <section class="reading">
   <div class="story">
     {heading && <h2 data-edit="heading">{heading}</h2>}
-    {safeHtml && <div class="copy article-prose prose max-w-none prose-headings:font-semibold" set:html={safeHtml} />}
+    {safeHtml && <div class="copy article-prose prose max-w-none" set:html={safeHtml} />}
   </div>
 </section>
 
@@ -31,13 +31,12 @@ const safeHtml = sanitizeHtml(applyArticleBasePathToHtml(bodyHtml, {
     color: inherit;
     max-width: 22ch;
     margin: 0;
-    font-size: clamp(2rem, 4cqi, 3rem);
+    font-size: calc(clamp(2.15rem, 4.7cqi, 3.35rem) * var(--display-scale));
     line-height: 1.1;
-    letter-spacing: -.035em;
+    letter-spacing: var(--display-tracking);
     text-wrap: balance;
   }
   .copy {
-    --tw-prose-links: hsl(var(--primary));
     --tw-prose-pre-bg: hsl(var(--muted));
     min-width: 0;
     width: 100%;

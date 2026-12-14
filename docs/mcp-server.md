@@ -136,11 +136,11 @@ The admin visual editor and the MCP page tools use the same section data. The fi
 | --- | --- | --- |
 | All | `content.design.spacing` | `compact`, `standard`, `generous` |
 | All | `content.design.surface` | `plain`, `tint`, `ink`. A cinematic hero has its own background. |
-| All | `content.design.typography` | `theme`, `editorial` for headings |
+| All | `content.design.typography` | `theme` (default) or `editorial` (larger). Both keep the theme heading font. |
 | All | `content.design.align` | `left`, `center` |
 | `hero` | `content.layout` | `cinematic`, `split`, `centered` |
 | `hero` | `content.motion` | `orbit`, `still` |
-| `hero` | `content.focalPoint` | Integer from 0 (left or top) to 100 (right or bottom) along the cropped dimension. The default is 50. |
+| `hero` | `content.focalPoint` | Integer from 0 (left or top) to 100 (right or bottom) along the cropped dimension. Omit for automatic focus. The bundled space illustration uses 68% horizontally and 50% vertically. Other images are centered. |
 | `info_blocks`, `feature_grid` | `content.columns` | Number `2`, `3` or `4`. Narrow screens can show fewer columns. |
 | `info_blocks`, `feature_grid` | `content.treatment` | `cards`, `numbered`, `lines` |
 
