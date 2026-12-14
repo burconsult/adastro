@@ -11,6 +11,7 @@ export const SECTION_OPTIONS: { value: SectionType; label: string; description: 
   { value: 'hero', label: 'Hero + CTA', description: 'Headline, subheading, and primary CTA.' },
   { value: 'info_blocks', label: 'Info blocks', description: 'Short highlights in a grid.' },
   { value: 'feature_grid', label: 'Feature grid', description: 'Detailed features with badges.' },
+  { value: 'article_feed', label: 'Latest articles', description: 'Published stories in this page’s language.' },
   { value: 'rich_text', label: 'Rich text', description: 'Long-form text block with sanitized HTML.' },
   { value: 'image', label: 'Image', description: 'Single media image with optional caption and link.' },
   { value: 'video', label: 'Video', description: 'Video embed (YouTube/Vimeo) or direct file URL.' },
@@ -59,6 +60,12 @@ export const createDefaultSection = (type: SectionType, orderIndex: number): Sec
             { title: 'Feature two', description: 'Explain the benefit.', badge: 'Core' }
           ]
         }
+      };
+    case 'article_feed':
+      return {
+        type,
+        orderIndex,
+        content: { heading: 'Latest articles', layout: 'magazine', count: 3, showImages: true, showExcerpt: true }
       };
     case 'rich_text':
       return {

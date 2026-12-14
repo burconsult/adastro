@@ -126,7 +126,7 @@ For a classic page, omit `sections` and provide `content` or an EditorJS documen
 
 The generated slug is `field-notes`. Supplying sections without a template selects `landing` on create or when adding sections to a classic page. Existing `home`, `landing` and `blog` layouts keep their template. A section layout displays the sections in place of the classic body. MCP rejects an explicit `default` template with nonempty sections.
 
-The tool schemas describe fields for `hero`, `info_blocks`, `feature_grid`, `rich_text`, `image`, `video` and `cta`. Use relative or HTTP(S) links for media. Links also support `mailto:` and `tel:`. Unknown section types and invalid field shapes return errors.
+The tool schemas describe fields for `hero`, `info_blocks`, `feature_grid`, `article_feed`, `rich_text`, `image`, `video` and `cta`. Use relative or HTTP(S) links for media. Links also support `mailto:` and `tel:`. Unknown section types and invalid field shapes return errors.
 
 ### Visual editor fields
 
@@ -140,11 +140,20 @@ The admin visual editor and the MCP page tools use the same section data. The fi
 | All | `content.design.align` | `left`, `center` |
 | `hero` | `content.layout` | `cinematic`, `split`, `centered` |
 | `hero` | `content.motion` | `orbit`, `still` |
-| `hero` | `content.focalPoint` | Integer from 0 (left or top) to 100 (right or bottom) along the cropped dimension. Omit for automatic focus. The bundled space illustration uses 68% horizontally and 50% vertically. Other images are centered. |
+| `hero` | `content.focalPoint` | Horizontal focus, an integer from 0 (left) to 100 (right). |
+| `hero` | `content.focalPointY` | Vertical focus, an integer from 0 (top) to 100 (bottom). When omitted, a supplied `focalPoint` also applies vertically. |
+| `article_feed` | `content.heading`, `content.subtitle` | Optional plain text. |
+| `article_feed` | `content.layout` | `magazine` (default), `grid` or `list`. |
+| `article_feed` | `content.count` | Integer from 1 to 6, default 3. |
+| `article_feed` | `content.showImages`, `content.showExcerpt` | Booleans, both default to true. Magazine shows the excerpt on the lead article only. |
 | `info_blocks`, `feature_grid` | `content.columns` | Number `2`, `3` or `4`. Narrow screens can show fewer columns. |
 | `info_blocks`, `feature_grid` | `content.treatment` | `cards`, `numbered`, `lines` |
 
-Only the four shared fields belong in `content.design`. Other keys in that object cause validation errors. Keep hero and grid options directly inside `content`. To reset a field, remove it from the section you send back.
+Omit both focus fields to let the theme frame the image automatically (68% horizontal and 50% vertical for the bundled space illustration, centered otherwise). Remove them when replacing an image to match the editor.
+
+The feed uses the newest published articles in the page language and respects the configured archive and permalink paths. A feed with no results is visible in preview and hidden on the public page. Compositions save as ordinary sections. To recreate a Journal layout, send a centered `hero` followed by an `article_feed` with a heading and `layout` set to `magazine`.
+
+Only the four shared fields belong in `content.design`. Other keys in that object cause validation errors. Keep hero, feed and grid options directly inside `content`. To reset a field, remove it from the section you send back.
 
 When updating, omit `sections` to preserve them. To reorder or edit, send the complete array with existing section IDs, preserving all sections you want to keep. Use zero-based `orderIndex` values or omit them to use array order. A new section can omit its ID. Sending `sections: []` clears the list.
 

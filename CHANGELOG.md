@@ -5,6 +5,9 @@ All notable changes to AdAstro are documented in this file.
 ## Unreleased
 
 ### Added
+- An illustrated section library with Journal, Launch and Profile compositions. Each inserts editable sections in a single undo step.
+- A Latest articles section with Magazine, Grid and List layouts. Pages can display up to six recent stories in the current language, with links that follow the configured archive and permalink settings.
+- Copy and paste compatible styles between sections. Set horizontal and vertical hero focus directly on the image or with keyboard controls. MCP accepts the new section and focus fields.
 - Light and dark mode and motion controls in both editor previews. Hero image focus can be reset to Auto, and the editor flags small media library images in cinematic layouts.
 - A visual section editor with live desktop, tablet and phone previews, inline heading edits, drag and keyboard reordering, undo, redo and design controls shared with MCP.
 - Cinematic, split and centered hero layouts with image focus and optional CSS motion. Orbit pauses when out of view, respects reduced motion and includes a reader control.

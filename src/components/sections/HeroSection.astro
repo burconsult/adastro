@@ -11,7 +11,8 @@ const { content = {}, priority = true } = Astro.props as { content?: Record<stri
 const articleBasePath = typeof Astro.props.articleBasePath === 'string' ? Astro.props.articleBasePath : undefined;
 const localePrefix = typeof Astro.locals.locale === 'string' ? Astro.locals.locale : undefined;
 const label = typeof content.label === 'string' ? content.label : '';
-const heading = typeof content.heading === 'string' ? content.heading : '';
+const heading = typeof content.heading === 'string' ? content.heading.trim() : '';
+const Heading = Astro.props.primaryHeading === false ? 'h2' : 'h1';
 const subheading = typeof content.subheading === 'string' ? content.subheading : '';
 const primaryLabel = typeof content.primaryCtaLabel === 'string' ? content.primaryCtaLabel : '';
 const rawPrimaryHref = typeof content.primaryCtaHref === 'string' ? content.primaryCtaHref : '';
@@ -41,6 +42,8 @@ const layout = content.layout || (isHome ? 'cinematic' : imageUrl ? 'split' : 'c
 const animate = content.motion ? content.motion === 'orbit' : isHome && layout === 'cinematic';
 const focal = Number.isInteger(content.focalPoint) ? Math.max(0, Math.min(100, content.focalPoint)) : undefined;
 const focalX = focal ?? (bundledArt ? 68 : 50);
+// Existing single-axis choices applied to whichever dimension was cropped.
+const focalY = Number.isInteger(content.focalPointY) ? Math.max(0, Math.min(100, content.focalPointY)) : focal ?? 50;
 // Account for the part clipped by object-fit: cover in tall frames.
 const artSize = layout === 'cinematic'
   ? '(max-width: 800px) max(100vw, 42rem), clamp(76rem, 86vw, 110rem)'
@@ -51,7 +54,7 @@ const playLabel = t(messages, 'core.hero.play', 'Play motion');
 ---
 
 <section class="page-hero" data-layout={layout} data-image={imageUrl ? 'yes' : 'no'}
-  style={`--hero-focus-x:${focalX}%;--hero-focus-y:${focal ?? 50}%`}>
+  style={`--hero-focus-x:${focalX}%;--hero-focus-y:${focalY}%`}>
   {animate && (
     <label class="orbit-control">
       <input type="checkbox" />
@@ -63,7 +66,7 @@ const playLabel = t(messages, 'core.hero.play', 'Play motion');
   <div class="hero-inner">
     <div class="hero-copy">
       {label && <span class="hero-kicker" data-edit="label">{label}</span>}
-      {heading && <h1 data-edit="heading">{heading}</h1>}
+      {heading && <Heading data-edit="heading">{heading}</Heading>}
       {subheading && <p data-edit="subheading">{subheading}</p>}
       {(primaryLabel && primaryHref || secondaryLabel && secondaryHref) && (
         <div class="hero-actions">

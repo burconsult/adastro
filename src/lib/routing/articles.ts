@@ -61,6 +61,9 @@ export const parseArticleBasePath = (value: unknown): string | null => {
 export const normalizeArticleBasePath = (value: unknown): string =>
   parseArticleBasePath(value) ?? DEFAULT_ARTICLE_ROUTING.basePath;
 
+export const isArticleArchiveSlug = (slug: string, basePath?: string): boolean =>
+  slug === DEFAULT_ARTICLE_ROUTING.basePath || slug === normalizeArticleBasePath(basePath);
+
 export const normalizeArticlePermalinkStyle = (value: unknown): ArticlePermalinkStyle =>
   value === 'wordpress' ? 'wordpress' : 'segment';
 

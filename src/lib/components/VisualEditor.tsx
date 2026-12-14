@@ -3,16 +3,19 @@ import { ArrowDown, ArrowUp, Check, ChevronLeft, Copy, GripVertical, Monitor, Pl
 import { Dialog, DialogContent } from './ui/dialog';
 import { VisualCanvas } from './VisualCanvas';
 import { PreviewControls, usePreviewDisplay } from './DraftPreview';
-import { SECTION_OPTIONS, createDefaultSection, type SectionDefinition } from './sectionModel';
+import { SectionDesign, type SectionStyle } from './SectionDesign';
+import { SectionLibrary, SectionThumbnail } from './SectionLibrary';
+import { SECTION_OPTIONS, type SectionDefinition } from './sectionModel';
 import './visual-editor.css';
 
 type Section = SectionDefinition;
 type Content = Section['content'];
 type Snapshot = { sections: Section[]; index: number };
 type Props = {
+  isArchive: boolean;
   payload: { title: string; status: string; slug: string; [key: string]: unknown };
   sections: Section[];
-  renderFields: (section: Section, index: number, update: (index: number, content: Content) => void) => React.ReactNode;
+  renderFields: (section: Section, index: number, update: (index: number, content: Content) => void, visual?: boolean) => React.ReactNode;
   onChange: (sections: Section[]) => void;
   onClose: () => void;
   onSave: () => Promise<void>;
@@ -25,68 +28,18 @@ const devices = { Desktop: Monitor, Tablet, Phone: Smartphone };
 const label = (section: Section) => SECTION_OPTIONS.find(option => option.value === section.type)?.label;
 const order = (items: Section[]) => items.map((s, orderIndex) => ({ ...s, orderIndex }));
 
-function Design({ section, home, change }: { section: Section; home: boolean; change: (data: Content) => void }) {
-  const c = section.content;
-  const hero = section.type === 'hero';
-  const layout = c.layout || (home ? 'cinematic' : c.imageUrl ? 'split' : 'centered');
-  const design = c.design ?? {};
-  const focusLabel = c.focalPoint == null ? 'Auto' : c.focalPoint + '%';
-  const choose = (name: string, key: string, options: string[], selected: string, nested = true) => (
-    <fieldset>
-      <legend>{name}</legend>
-      <div className="ve-segment">
-        {options.map(item => <button key={item} type="button" aria-pressed={selected === item}
-          onClick={() => change(nested ? { ...c, design: { ...design, [key]: item } } :
-            { ...c, [key]: key === 'columns' ? Number(item) : item })}>{item}</button>)}
-      </div>
-    </fieldset>
-  );
-  return <div className="ve-design">
-    {hero && <>
-      {choose('Layout', 'layout', ['cinematic', 'split', 'centered'], layout, false)}
-      {choose('Motion', 'motion', ['orbit', 'still'], c.motion || (home && layout === 'cinematic' ? 'orbit' : 'still'), false)}
-      {c.imageUrl && <div>
-        <label>Image focus <span className="ve-focus-value" aria-hidden="true">{focusLabel}</span>
-          <input type="range" min={0} max={100} value={c.focalPoint ?? 50}
-            aria-valuetext={focusLabel}
-            onChange={event => change({ ...c, focalPoint: Number(event.target.value) })}/>
-        </label>
-        {layout === 'cinematic' && c.imageUrl !== '/images/adastro.webp'
-          && Number(c.imageWidth) > 0 && Number(c.imageHeight) > 0
-          && (Number(c.imageWidth) < 1600 || Number(c.imageHeight) < 800) && (
-          <small>This image is {c.imageWidth} × {c.imageHeight} pixels. A wider image of at least 1600 × 800 or a split layout can keep it sharper on large screens.</small>
-        )}
-        {c.focalPoint != null && <button type="button" onClick={() => {
-          const next = { ...c };
-          delete next.focalPoint;
-          change(next);
-        }}>Use automatic focus</button>}
-      </div>}
-    </>}
-    {['info_blocks','feature_grid'].includes(section.type) && <>
-      {choose('Grid', 'treatment', ['cards', 'lines', 'numbered'], c.treatment || (section.type === 'feature_grid' ? 'cards' : 'numbered'), false)}
-      {choose('Columns', 'columns', ['2', '3', '4'], String(c.columns ?? 3), false)}
-    </>}
-    {choose('Heading scale', 'typography', ['theme', 'editorial'], design.typography ?? 'theme')}
-    {choose('Alignment', 'align', ['left', 'center'], design.align ||
-      (section.type === 'cta' || (hero && (layout === 'centered' || (layout === 'split' && !c.imageUrl))) ? 'center' : 'left'))}
-    {choose('Spacing', 'spacing', ['compact', 'standard', 'generous'], design.spacing || 'standard')}
-    {(!hero || layout !== 'cinematic') && choose('Surface', 'surface', ['plain', 'tint', 'ink'], design.surface || 'plain')}
-    <button className="btn btn-outline btn-sm" type="button" onClick={() => {
-      const next = { ...c };
-      for (const key of ['design', ...(hero ? ['layout','motion','focalPoint'] : []),
-        ...(['feature_grid','info_blocks'].includes(section.type) ? ['columns','treatment'] : [])]) delete next[key];
-      change(next);
-    }}>Reset design</button>
-  </div>;
-}
-
-export default function VisualEditor({ sections, payload, onChange, onClose, renderFields, saving, savedAt, dirty, onSave, error }: Props) {
+export default function VisualEditor({ sections, payload, isArchive, onChange, onClose, renderFields, saving, savedAt, dirty, onSave, error }: Props) {
   const [active, setActive] = useState(0);
   const [jump, setJump] = useState(0);
   const [tab, setTab] = useState<'Content' | 'Design'>('Design');
   const [size, setSize] = useState<keyof typeof devices>('Desktop');
   const display = usePreviewDisplay();
+  const [copied, setCopied] = useState<SectionStyle | null>(null);
+  const [notice, setNotice] = useState('');
+  const panel = useRef<HTMLElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const newSelection = useRef(false);
+  const inspectorTitle = useRef<HTMLHeadingElement>(null);
   const [picker, setPicker] = useState(false);
   const [past, setPast] = useState<Snapshot[]>([]);
   const [future, setFuture] = useState<Snapshot[]>([]);
@@ -106,7 +59,24 @@ export default function VisualEditor({ sections, payload, onChange, onClose, ren
   useEffect(() => {
     setPast([]); setFuture([]); last.current.time = 0;
   }, [savedAt]);
-  useEffect(() => { if (inspector.current) inspector.current.scrollTop = 0; }, [index, tab, picker]);
+  useEffect(() => {
+    if (inspector.current) inspector.current.scrollTop = 0;
+    if (panel.current) panel.current.scrollTop = 0;
+    if (newSelection.current) {
+      inspectorTitle.current?.focus({ preventScroll: true });
+      newSelection.current = false;
+    }
+  }, [index, tab, picker, sections.length]);
+  useEffect(() => {
+    if (!notice) return;
+    const id = window.setTimeout(() => setNotice(''), 2400);
+    return () => window.clearTimeout(id);
+  }, [notice]);
+
+  function cancelPicker() {
+    setPicker(false);
+    opener.current?.focus({ preventScroll: true });
+  }
 
   function select(i: number, scroll = true) {
     setActive(Math.max(i, 0));
@@ -139,10 +109,11 @@ export default function VisualEditor({ sections, payload, onChange, onClose, ren
     items.splice(to, 0, ...items.splice(from, 1));
     commit(order(items), to);
   }
-  function insert(item: Section) {
+  function insert(items: Section[]) {
     const position = current ? index + 1 : 0;
     const next = [...sections];
-    next.splice(position, 0, item);
+    next.splice(position, 0, ...items);
+    newSelection.current = true;
     commit(order(next), position);
     setTab('Content');
   }
@@ -152,17 +123,21 @@ export default function VisualEditor({ sections, payload, onChange, onClose, ren
   const controls = <div className="ve-tools">
     <button type="button" title="Move up" aria-label="Move up" disabled={!index} onClick={() => move(index,index-1)}><ArrowUp /></button>
     <button type="button" title="Move down" aria-label="Move down" disabled={index === sections.length-1} onClick={() => move(index,index+1)}><ArrowDown /></button>
-    <button type="button" title="Duplicate section" aria-label="Duplicate section" onClick={() => insert({
+    <button type="button" title="Duplicate section" aria-label="Duplicate section" onClick={() => insert([{
       type: current.type, orderIndex: index+1, content: structuredClone(current.content)
-    })}><Copy /></button>
+    }])}><Copy /></button>
     <button type="button" title="Remove section" aria-label="Remove section" onClick={() => {
       const next = order(sections.filter((_, i) => i !== index));
       commit(next, Math.min(index, next.length - 1));
     }}><Trash2 /></button>
   </div>;
   const close = () => { if (!saving) onClose(); };
-  const add = <button type="button" className="ve-add" onClick={() => setPicker(true)}><Plus /> Add section</button>;
-  return <Dialog open onOpenChange={open => { if (!open) close(); }}>
+  const add = <button type="button" className="ve-add" onClick={event => { opener.current = event.currentTarget; setPicker(true); }}><Plus /> Add section</button>;
+  return <Dialog open onOpenChange={open => {
+    if (open) return;
+    if (picker && current) cancelPicker();
+    else close();
+  }}>
     <DialogContent aria-label="Visual editor" className="ve-shell">
       <div className="ve-workspace" inert={saving}>
         <div className="ve-toolbar">
@@ -189,7 +164,7 @@ export default function VisualEditor({ sections, payload, onChange, onClose, ren
               onDragStart={e => { drag.current = i; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); }}
               onDragOver={e => e.preventDefault()} onDragEnd={() => { drag.current = null; }}
               onDrop={e => { e.preventDefault(); if (drag.current !== null) move(drag.current,i); drag.current = null; }}>
-              <GripVertical /><span><strong>{label(section)}</strong><small>{section.content.heading || section.content.caption || 'Section ' + (i+1)}</small></span>
+              <GripVertical /><SectionThumbnail type={section.type} /><span><strong>{label(section)}</strong><small>{section.content.heading || section.content.caption || 'Section ' + (i+1)}</small></span>
             </button>)}
             {add}
           </aside>
@@ -199,34 +174,33 @@ export default function VisualEditor({ sections, payload, onChange, onClose, ren
               onPick={i => select(i, false)} onClose={close}
               onInline={(i, key, text) => { if (sections[i]) update(i, { ...sections[i].content, [key]: text }); }} />
             <p className="ve-hint">
-              {payload.template === 'blog'
+              {isArchive
                 ? 'The site adds the article list below these sections.'
                 : 'Select a section or double-click a headline to edit it. Links and embeds are paused.'}
             </p>
           </div>
-          <aside className="ve-panel">
+          <span role="status" className="ve-notice">{notice}</span>
+          <aside ref={panel} className="ve-panel">
             <div className="ve-picker-small">
               <select aria-label="Selected section" value={index} onChange={e => select(Number(e.target.value))}>
                 {sections.map((s,i) => <option key={i} value={i}>{i+1}. {label(s)}</option>)}
               </select>{add}
             </div>
             {picker || !current ? (
-              <div className="ve-catalog">
-                <h2>{current ? 'Insert after this section' : 'Add a section'}</h2>
-                {SECTION_OPTIONS.map(option => <button key={option.value} type="button" onClick={() => insert(createDefaultSection(option.value,index+1))}>
-                  <strong>{option.label}</strong><small>{option.description}</small>
-                </button>)}
-                {current && <button type="button" onClick={() => setPicker(false)}>Cancel</button>}
-              </div>
+              <SectionLibrary onInsert={insert} onCancel={current ? cancelPicker : undefined} />
             ) : <>
-              <div className="ve-head"><h2>{label(current)}</h2>{controls}</div>
+              <div className="ve-head"><h2 ref={inspectorTitle} tabIndex={-1}>{label(current)}</h2>{controls}</div>
               <div className="ve-segment ve-tabs">
                 {(['Content','Design'] as const).map(name => <button key={name} type="button" aria-pressed={name===tab} onClick={() => setTab(name)}>{name}</button>)}
               </div>
               <div ref={inspector} className="ve-fields" key={current.id || current.type + index}>
-                {tab === 'Content' ? renderFields(current,index,update) :
-                  <Design section={current} home={payload.slug === 'home' && index === 0 && current.type === 'hero'}
-                    change={c => update(index, c, c.focalPoint !== current.content.focalPoint && c.focalPoint !== undefined)} />}
+                {current.type === 'article_feed' && isArchive && (
+                  <p className="ve-archive-note">This page already has an article archive below the sections. A feed can repeat those stories.</p>
+                )}
+                {tab === 'Content' ? renderFields(current,index,update,true) :
+                  <SectionDesign section={current} home={payload.slug === 'home' && index === 0 && current.type === 'hero'}
+                    copied={copied} onCopy={style => { setCopied(style); setNotice('Style copied'); }}
+                    change={(content, group = false) => update(index, content, group)} />}
               </div>
             </>}
           </aside>

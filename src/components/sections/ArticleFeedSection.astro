@@ -1,0 +1,213 @@
+---
+import ArticleArrow from "@/components/ArticleArrow.astro";
+import ResponsiveImage from "@/components/ResponsiveImage.astro";
+import { articleExcerpt } from "@/components/article-text";
+import { getLocaleMessages, t } from "@/lib/i18n/runtime";
+import { toIntlLocale } from "@/lib/i18n/locales";
+import { buildArticlesIndexPath, buildArticlePostPath, type ArticleRoutingConfig } from "@/lib/routing/articles";
+import type { BlogPost } from "@/lib/types";
+import { articleFeedCount } from "./article-feed";
+
+interface Props {
+  content: Record<string, unknown>;
+  feed: { posts: BlogPost[]; excerptLength: number };
+  routing: ArticleRoutingConfig & { localePrefix: string };
+  priority: boolean;
+}
+
+const { content, feed, routing, priority } = Astro.props;
+const heading = typeof content.heading === 'string' ? content.heading.trim() : '';
+const subtitle = typeof content.subtitle === 'string' ? content.subtitle.trim() : '';
+const layout = content.layout === 'grid' || content.layout === 'list' ? content.layout : 'magazine';
+const messages = getLocaleMessages(routing.localePrefix);
+const label = heading || t(messages, 'core.blog.title', 'Articles');
+const posts = feed.posts.slice(0, articleFeedCount(content.count));
+const gridSizes = posts.length === 1 ? 'min(100vw, 38rem)'
+  : posts.length === 2 ? '(max-width: 640px) 100vw, min(50vw, 32rem)'
+  : '(max-width: 640px) 100vw, (max-width: 960px) 50vw, min(33vw, 22rem)';
+const dateFormat = new Intl.DateTimeFormat(toIntlLocale(routing.localePrefix), {
+  day: 'numeric', month: 'short', year: 'numeric'
+});
+---
+
+<section class="feed" data-layout={layout} aria-label={label}>
+  <div class="masthead">
+    <div class="intro">
+      {heading ? <h2 data-edit="heading">{heading}</h2> : <h2 class="sr-only">{label}</h2>}
+      {subtitle && <p data-edit="subtitle">{subtitle}</p>}
+    </div>
+    <a class="archive" href={buildArticlesIndexPath(routing)} data-astro-prefetch="hover">
+      {t(messages, 'core.page.fallback.viewArticles', 'View articles')} <ArticleArrow />
+    </a>
+  </div>
+  {posts.length === 0 && <p class="empty">{t(messages, 'core.blog.noPosts.body', 'There are no posts to display at the moment.')}</p>}
+  <div class="stories">
+    {posts.map((post, index) => {
+      const lead = layout === 'magazine' && index === 0;
+      const compact = layout === 'magazine' && !lead;
+      const date = post.publishedAt ?? post.createdAt;
+      const href = buildArticlePostPath(post.slug, date, routing);
+      const category = post.categories[0]?.name;
+      const image = content.showImages === false ? undefined : post.featuredImage;
+      const dimensions = image?.dimensions ?? image?.originalDimensions;
+      const excerpt = !compact && content.showExcerpt !== false
+        ? articleExcerpt(post.excerpt, feed.excerptLength) : '';
+      const sizes = lead ? '(max-width: 800px) 100vw, min(50vw, 36rem)'
+        : compact ? 'min(23vw, 7rem)'
+        : layout === 'list' ? 'min(24vw, 10rem)'
+        : gridSizes;
+      return (
+        <article class:list={{ lead, compact, illustrated: image?.url, long: Array.from(post.title).length > 34 }}>
+          {image?.url && (
+            <div class="art">
+              <ResponsiveImage src={image.url} alt={image.altText || ''}
+                width={dimensions?.width || 1280} height={dimensions?.height || 720}
+                priority={priority && index === 0} {sizes} />
+            </div>
+          )}
+          <div class="copy">
+            <div class="meta">
+              {category && <span>{category}</span>}
+              <time datetime={date.toISOString()}>{dateFormat.format(date)}</time>
+            </div>
+            <h3><a class="story-link" href={href} data-astro-prefetch="hover">{post.title}</a></h3>
+            {excerpt && <p class="excerpt">{excerpt}</p>}
+            {lead && <span class="read" aria-hidden="true">{t(messages, 'core.blog.readMore', 'Read more')} <ArticleArrow /></span>}
+          </div>
+        </article>
+      );
+    })}
+  </div>
+</section>
+
+<style>
+  .feed {
+    container-type: inline-size;
+    max-width: 72rem;
+    margin-inline: auto;
+    padding: var(--band-space) clamp(1.25rem, 4vw, 3rem);
+    --rule: var(--border-width-default) solid hsl(var(--foreground) / .65);
+    --gutter: clamp(1.25rem, 3.4cqi, 2.5rem);
+  }
+  .masthead, .archive, .read, .meta { display: flex; align-items: center; gap: .65rem; }
+  .masthead {
+    justify-content: space-between;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    padding-bottom: clamp(.875rem, 2.3cqi, 1.5rem);
+    border-bottom: var(--rule);
+  }
+  .intro { min-width: 0; flex: 1 1 60%; }
+  h2, h3 { color: inherit; margin: 0; letter-spacing: var(--display-tracking); text-wrap: balance; }
+  h2 { font-size: calc(clamp(2rem, 4.2cqi, 3rem) * var(--display-scale)); line-height: 1.08; }
+  .intro p, .excerpt, .empty {
+    margin: 0;
+    color: hsl(var(--muted-foreground));
+    line-height: 1.6;
+    max-width: 55ch;
+    text-wrap: pretty;
+  }
+  .intro [data-edit=heading] + p { margin-top: .65rem; }
+  .archive, .read {
+    display: inline-flex;
+    color: hsl(var(--link));
+    font-weight: 600;
+    font-size: .9375rem;
+    text-decoration: none;
+  }
+  .archive { min-height: 2.75rem; }
+  .empty { margin-top: var(--gutter); }
+  .stories { display: grid; gap: var(--gutter); grid-template-columns: minmax(0, 1fr); }
+  article {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 1.1rem;
+    min-width: 0;
+  }
+  .art {
+    position: relative;
+    overflow: hidden;
+    aspect-ratio: 16 / 10;
+    border-radius: var(--radius-lg);
+    background: hsl(var(--muted));
+  }
+  .art :global(img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .copy { display: grid; align-content: center; gap: .65rem; min-width: 0; }
+  .meta {
+    flex-wrap: wrap;
+    gap: .3rem .7rem;
+    font-size: .75rem;
+    font-weight: 500;
+    line-height: 1.4;
+    text-transform: uppercase;
+    letter-spacing: .07em;
+    color: hsl(var(--muted-foreground));
+  }
+  .meta span { font-weight: 600; color: hsl(var(--foreground)); }
+  .meta span::after { content: ''; display: inline-block; margin-inline-start: .7rem; width: 1rem; height: 1px; background: currentColor; vertical-align: middle; }
+  h3 { font-size: calc(clamp(1.45rem, 2.6cqi, 1.9rem) * var(--display-scale)); line-height: 1.16; }
+  h3:lang(zh), h2:lang(zh) { letter-spacing: 0; line-height: 1.25; }
+  .story-link, .archive { scroll-margin-block: 6rem 2rem; }
+  .story-link { text-decoration: none; color: inherit; }
+  .story-link::after { content: ''; position: absolute; inset: 0; }
+  .story-link:focus-visible::after, .archive:focus-visible { outline: var(--border-width-focus) solid currentColor; outline-offset: 5px; }
+  .archive:hover, .story-link:hover { text-decoration: underline; text-decoration-thickness: .055em; text-underline-offset: .16em; }
+
+  .lead {
+    grid-column: 1 / -1;
+    padding-block: var(--gutter);
+    gap: var(--gutter);
+    border-bottom: var(--rule);
+    align-items: center;
+  }
+  .lead:only-child { padding-bottom: 0; border-bottom: 0; }
+  .lead .copy { gap: 1rem; }
+  .lead h3 { font-size: calc(clamp(2.25rem, 6.8cqi, 4.5rem) * var(--display-scale)); line-height: 1.06; }
+  .lead.long h3 { font-size: calc(clamp(1.85rem, 4.55cqi, 3.25rem) * var(--display-scale)); }
+  .lead .excerpt { font-size: clamp(1rem, 1.7cqi, 1.125rem); }
+  .compact { align-items: center; }
+  .compact.illustrated { grid-template-columns: min(23cqi, 7rem) minmax(0, 1fr); }
+  .compact .art { aspect-ratio: 1.14; }
+  .compact h3 { font-size: calc(clamp(1.12rem, 2cqi, 1.4rem) * var(--display-scale)); line-height: 1.23; }
+  .compact .copy { gap: .45rem; }
+  [data-layout=grid] .stories { margin-top: var(--gutter); }
+  [data-layout=grid] article:only-child { width: min(100%, 38rem); }
+  [data-layout=list] .stories { gap: 0; }
+  [data-layout=list] article { padding-block: var(--gutter); align-items: center; gap: var(--gutter); }
+  [data-layout=list] article.illustrated { grid-template-columns: min(24cqi, 10rem) minmax(0, 1fr); }
+  [data-layout=list] .art { aspect-ratio: 1.3; }
+  [data-layout=list] article + article { border-top: var(--border-width-default) solid hsl(var(--foreground) / .25); }
+  [data-layout=list] article:last-child { padding-bottom: 0; }
+  [data-layout=list] .excerpt { max-width: 72ch; }
+  :global(.page-band[data-align=center]) .masthead { flex-direction: column; align-items: center; }
+  :global(.page-band[data-align=center]) .intro { flex-basis: auto; }
+  :global(.page-band[data-align=center]) :is(.intro p, .excerpt, .empty, [data-layout=grid] article:only-child) { margin-inline: auto; }
+  :global(.page-band[data-align=center]) :is(.meta, .read) { justify-content: center; }
+
+  @container (max-width: 32rem) {
+    [data-layout=list] .illustrated { row-gap: .65rem; }
+    [data-layout=list] .illustrated .copy { display: contents; }
+    [data-layout=list] .illustrated .art { grid-row: 1 / 3; aspect-ratio: 1; }
+    [data-layout=list] .illustrated .meta { align-self: end; }
+    [data-layout=list] .illustrated h3 { align-self: start; font-size: calc(1.25rem * var(--display-scale)); }
+    [data-layout=list] .illustrated .excerpt { grid-column: 1 / -1; }
+  }
+  @container (min-width: 36rem) {
+    [data-layout=magazine] .stories:has(> :nth-child(3)),
+    [data-layout=grid] .stories:not(:has(> :only-child)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @container (min-width: 46rem) {
+    .lead.illustrated { grid-template-columns: minmax(0, 1.23fr) minmax(0, 1fr); }
+    .lead .art { aspect-ratio: 4 / 3; }
+  }
+  @container (min-width: 55rem) {
+    [data-layout=grid] .stories:has(> :nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (prefers-reduced-motion: no-preference) and (hover: hover) {
+    .art :global(img), .read :global(svg) { transition: transform calc(var(--motion-duration) * 1.5) ease; }
+    article:has(.story-link:hover) .art :global(img) { transform: scale(1.025); }
+    article:has(.story-link:hover) .read :global(svg) { transform: translateX(calc(var(--motion-lift) * 2)); }
+  }
+</style>

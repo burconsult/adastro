@@ -5,7 +5,7 @@ import PageRenderer from "@/components/PageRenderer.astro";
 import BlogArchive from "@/components/BlogArchive.astro";
 import { getPublishedPostPage } from "@/lib/astro-helpers";
 import { getSiteContentPreferences, getSiteContentRouting } from "@/lib/site-config";
-import { buildArticlesIndexPath, buildArticlesPagePath, DEFAULT_ARTICLE_ROUTING } from "@/lib/routing/articles";
+import { buildArticlesIndexPath, buildArticlesPagePath, isArticleArchiveSlug } from "@/lib/routing/articles";
 import { readPreview } from "@/lib/editorial/preview";
 
 export const prerender = false;
@@ -20,7 +20,7 @@ Astro.response.headers.set('X-Robots-Tag', 'noindex, noarchive');
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 const { articleBasePath, articlePermalinkStyle } = await getSiteContentRouting();
 const routing = { basePath: articleBasePath, permalinkStyle: articlePermalinkStyle, localePrefix: locale };
-const isArchive = draft.kind === 'page' && [articleBasePath, DEFAULT_ARTICLE_ROUTING.basePath].includes(draft.page.slug);
+const isArchive = draft.kind === 'page' && isArticleArchiveSlug(draft.page.slug, articleBasePath);
 const archive = isArchive
   ? await getPublishedPostPage({ locale, perPage: (await getSiteContentPreferences()).postsPerPage })
   : null;
@@ -29,7 +29,7 @@ const archive = isArchive
   {draft.kind === 'post' ? (
     <PostArticle post={draft.post} locale={locale} articlesIndexPath={buildArticlesIndexPath(routing)} preview />
   ) : (
-    <PageRenderer page={draft.page} showTitle={draft.page.slug !== 'home'} />
+    <PageRenderer preview page={draft.page} showTitle={draft.page.slug !== 'home'} />
   )}
   {archive && (
     <BlogArchive posts={archive.posts} pagination={archive.pagination} locale={locale}
