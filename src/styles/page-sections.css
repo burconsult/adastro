@@ -65,7 +65,7 @@
   color: hsl(var(--link));
 }
 .hero-kicker:before { content: ''; height: 1px; width: 2.25rem; background: currentColor; }
-.hero-copy h1 {
+.hero-copy :is(h1,h2) {
   margin: 1.2rem 0 0;
   color: inherit;
   font-size: calc(clamp(2.55rem,5.15vw,4.7rem) * var(--display-scale));
@@ -73,8 +73,8 @@
   letter-spacing: var(--display-tracking);
   text-wrap: balance;
 }
-.page-band[data-typeface=editorial] .hero-copy h1 { font-size: calc(clamp(2.95rem,6.2vw,5.6rem) * var(--display-scale)); }
-.hero-copy h1:lang(zh) { letter-spacing: 0; line-height: 1.18; }
+.page-band[data-typeface=editorial] .hero-copy :is(h1,h2) { font-size: calc(clamp(2.95rem,6.2vw,5.6rem) * var(--display-scale)); }
+.hero-copy :is(h1,h2):lang(zh) { letter-spacing: 0; line-height: 1.18; }
 .hero-copy p {
   margin: 1.6rem 0 0;
   max-width: 35rem;

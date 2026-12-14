@@ -24,19 +24,17 @@
 .ve-name > * { max-width: 28vw; }
 .ve-toolbar .ve-tools { margin-left: auto; }
 .ve-toolbar .ve-save { white-space: nowrap; }
-.ve-body { display: grid; grid-template-columns: 218px minmax(0,1fr) 338px; min-height: 0; }
-.ve-layers, .ve-catalog, .ve-fields { overflow: auto; overscroll-behavior: contain; padding: 1rem; }
+.ve-body { display: grid; grid-template-columns: 242px minmax(0,1fr) 336px; min-height: 0; }
+.ve-layers, .ve-fields { overflow: auto; overscroll-behavior: contain; padding: 1rem; }
 .ve-layers { border-right: 1px solid var(--ve-line); }
 .ve-layers h2, .ve-head { display: flex; justify-content: space-between; align-items: center; }
 .ve-layers h2 { padding: .5rem .4rem 1rem; }
-.ve-shell .ve-layers button, .ve-shell .ve-catalog button { text-align: left; width: 100%; padding: .75rem .5rem; justify-content: flex-start; margin-bottom: .35rem; }
+.ve-shell .ve-layers button { text-align: left; width: 100%; padding: .75rem .5rem; justify-content: flex-start; margin-bottom: .35rem; }
 .ve-layers button span { min-width: 0; }
 .ve-layers [aria-pressed=true] { color: hsl(var(--foreground)); background: var(--ve-tint); box-shadow: inset 0 0 0 1px var(--ve-active); }
 .ve-layers [draggable] svg { cursor: grab; opacity: .6; }
 .ve-shell .ve-add { border: 1px dashed var(--ve-line); white-space: nowrap; }
 .ve-shell .ve-layers .ve-add { margin-top: .9rem; justify-content: center; }
-.ve-catalog button { display: block; border-bottom: 1px solid var(--ve-line); }
-.ve-catalog small { white-space: normal; margin-top: .25rem; }
 .ve-stage { display: flex; flex-direction: column; padding: 1.25rem 1.25rem 0; min-height: 0; position: relative;
   background-color: hsl(var(--muted) / .65);
   background-image: radial-gradient(hsl(var(--foreground) / .11) 1px, transparent 1px); background-size: 14px 14px;
@@ -63,10 +61,85 @@
 .ve-fields :is(input:not([type=range]),select,textarea), .ve-picker-small select { color: inherit; background: hsl(var(--background)); border-color: var(--ve-line); }
 .ve-fields :is(input,textarea,select) { max-width: 100%; font-size: .875rem; }
 .ve-fields label, .ve-design legend { color: inherit; font-size: 13px; font-weight: 500; letter-spacing: normal; text-transform: none; }
-.ve-design { display: grid; gap: 1.25rem; }
+.ve-design { display: grid; gap: 1rem; grid-template-columns: minmax(0,1fr); }
+.ve-design fieldset, .ve-design .ve-segment > button { min-width: 0; }
+.ve-shell :is(button, select, input):focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+.ve-head h2:focus { outline: none; }
+.ve-shell .ve-segment button[aria-pressed=true]:not(.btn):not(:disabled):is(:hover,:focus-visible) {
+  color: hsl(var(--foreground)); background: hsl(var(--background)); box-shadow: var(--elevation-sm);
+}
+.ve-layers .ve-diagram {
+  width: 46px;
+  height: auto;
+  background: hsl(var(--muted));
+  color: hsl(var(--foreground));
+  fill: currentColor;
+  border-radius: var(--radius-sm);
+}
+.ve-layers button[aria-pressed=true] .ve-diagram { color: var(--ve-active); background: hsl(var(--background)); }
+.ve-shell .ve-layers button[draggable] { padding: .85rem .45rem; gap: .45rem; }
+.ve-layers [draggable] svg.ve-diagram { opacity: 1; }
+.ve-layers [draggable] svg:first-child { width: 13px; }
+.ve-shell .ve-layouts { align-items: stretch; padding: 0; gap: .45rem; background: transparent; }
+.ve-shell .ve-layouts button {
+  flex-direction: column;
+  border: 1px solid var(--ve-line);
+  border-radius: var(--radius-lg);
+  gap: .35rem;
+  padding: .55rem .2rem .42rem;
+}
+.ve-shell .ve-layouts button svg { width: min(90%,4rem); height: auto; color: hsl(var(--muted-foreground) / .68); }
+.ve-shell .ve-layouts button[aria-pressed=true] { border-color: var(--ve-active); background: var(--ve-tint); }
+.ve-shell .ve-layouts button[aria-pressed=true] svg { color: var(--ve-active); }
+.ve-shell .ve-swatch {
+  width: .85rem; height: .85rem; border-radius: 50%;
+  border: 1px solid hsl(var(--foreground) / .28);
+  background: hsl(var(--background));
+}
+.ve-shell .ve-swatch.ve-tint { background: hsl(var(--primary) / .2); }
+.ve-shell .ve-swatch.ve-ink { background: hsl(var(--inverse)); }
+.ve-focus { position: relative; }
+.ve-focus .ve-auto { position: absolute; top: -2rem; right: 0; padding: .12rem .1rem; font-size: .75rem; color: var(--ve-active); }
+.ve-focus .ve-auto:disabled { opacity: 1; color: hsl(var(--muted-foreground)); }
+.ve-photo {
+  width: fit-content; max-width: 100%; margin-inline: auto;
+  cursor: crosshair; touch-action: none; position: relative;
+  border-radius: var(--radius-lg); overflow: hidden; user-select: none;
+}
+.ve-photo img { display: block; max-height: 10.5rem; max-width: 100%; width: auto; pointer-events: none; }
+.ve-photo i {
+  position: absolute; pointer-events: none;
+  width: 1.4rem; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%);
+  border: 2px solid hsl(var(--background));
+  box-shadow: 0 0 0 1px hsl(var(--foreground) / .85), 0 1px 4px hsl(var(--foreground) / .58),
+    0 0 0 400px hsl(var(--foreground) / .13);
+}
+.ve-photo i::before { content: ''; position: absolute; inset: 34%; border-radius: 50%; background: hsl(var(--background)); box-shadow: 0 0 2px hsl(var(--foreground)); }
+.ve-point { margin-top: .35rem; }
+.ve-point label {
+  display: grid; align-items: center; grid-template-columns: 1rem minmax(0,1fr) 2.6rem;
+  gap: .35rem; min-height: 1.9rem; font-variant-numeric: tabular-nums;
+}
+.ve-point label span { text-align: end; }
+.ve-point input[type=range] { width: 100%; height: 1.4rem; accent-color: var(--ve-active); margin: 0; cursor: pointer; }
+.ve-style-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; padding-block: .7rem .2rem; border-top: 1px solid var(--ve-line); }
+.ve-style-actions button { border: 1px solid var(--ve-line); padding-inline: .25rem; }
+.ve-style-actions button:last-child { border: 0; grid-column: 1 / -1; }
+.ve-notice:empty { display: none; }
+.ve-notice:not(:empty) {
+  position: absolute; left: 50%; bottom: 2.75rem; z-index: 3; transform: translateX(-50%);
+  border-radius: var(--radius-lg); padding: .5rem 1rem; color: hsl(var(--background)); background: hsl(var(--foreground)); pointer-events: none;
+}
+.ve-archive-note { margin-bottom: .9rem; padding: .65rem; background: var(--ve-tint); border-radius: var(--radius-md); }
+@media (prefers-reduced-motion: no-preference) {
+  .ve-segment button, .ve-layers button, .ve-style-actions button {
+    transition: color .15s, background-color .15s, border-color .15s, box-shadow .15s;
+  }
+}
 .ve-design legend { margin-bottom: .45rem; }
-.ve-focus-value { float: right; }
-.ve-design input { display: block; margin-top: .7rem; width: 100%; accent-color: var(--ve-active); }
 @media (min-width:1101px) { .ve-devices { position: absolute; left: 50%; transform: translateX(-50%); } }
 @media (max-width:1100px) {
   .ve-body { grid-template-columns: minmax(0,1fr) 312px; }
@@ -80,10 +153,11 @@
   .ve-toolbar { padding: .45rem; justify-content: space-between; gap: .25rem; }
   .ve-toolbar button { padding: .45rem; font-size: 12px; gap: .2rem; }
   .ve-toolbar .ve-save svg, .ve-name, .ve-hint { display: none; }
+  .ve-shell .ve-picker-small select { min-width: 0; width: 0; }
   .ve-shell svg { width: 15px; height: 15px; }
   .ve-devices { gap: 0; }
   .ve-panel { border: 0; border-top: 1px solid var(--ve-line); overflow: auto; }
-  .ve-fields, .ve-catalog { flex: none; overflow: visible; }
+  .ve-fields { flex: none; overflow: visible; }
   .ve-head { padding-block: .35rem; }
   .ve-stage { padding: .5rem; }
   .ve-fields :is(input,textarea,select) { font-size: 1rem; }

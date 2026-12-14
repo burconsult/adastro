@@ -1,5 +1,9 @@
 ---
 import type { PageSection } from "@/lib/types";
+import type { SiteContentRouting } from "@/lib/site-config";
+import { normalizeLocaleCode } from "@/lib/i18n/locales";
+import { loadArticleFeed } from "@/components/sections/article-feed";
+import ArticleFeedSection from "@/components/sections/ArticleFeedSection.astro";
 import HeroSection from "@/components/sections/HeroSection.astro";
 import "@/styles/page-sections.css";
 import FeatureGridSection from "@/components/sections/FeatureGridSection.astro";
@@ -8,12 +12,18 @@ import ImageSection from "@/components/sections/ImageSection.astro";
 import VideoSection from "@/components/sections/VideoSection.astro";
 import CtaSection from "@/components/sections/CtaSection.astro";
 
-const { sections = [], articleBasePath, home } = Astro.props as {
+const { sections = [], contentRouting, locale, home, preview } = Astro.props as {
   sections?: PageSection[];
-  articleBasePath?: string;
+  contentRouting: SiteContentRouting;
+  locale?: string;
   home?: boolean;
+  preview?: boolean;
 };
+const { articleBasePath, articlePermalinkStyle } = contentRouting;
+const routing = { basePath: articleBasePath, permalinkStyle: articlePermalinkStyle, localePrefix: normalizeLocaleCode(locale) };
+const feed = await loadArticleFeed(sections, routing.localePrefix);
 const components = new Map([
+  ['article_feed', ArticleFeedSection],
   ['hero', HeroSection], ['info_blocks', FeatureGridSection], ['feature_grid', FeatureGridSection],
   ['rich_text', RichTextSection], ['image', ImageSection], ['video', VideoSection], ['cta', CtaSection]
 ]);
@@ -22,6 +32,7 @@ const components = new Map([
 {sections.map((section, index) => {
   const Block = components.get(section.type);
   if (!Block) return null;
+  if (section.type === 'article_feed' && !preview && !feed?.posts.length) return null;
   const content = section.content as Record<string, any>;
   const design = content?.design ?? {};
   const isHomeHero = home && section.type === 'hero' && index === 0;
@@ -31,7 +42,7 @@ const components = new Map([
       data-spacing={design.spacing} data-surface={design.surface} data-typeface={display}
       data-align={design.align ?? (section.type === 'cta' ? 'center' : undefined)}>
       <Block content={content} articleBasePath={articleBasePath} priority={index === 0}
-        home={isHomeHero} info={section.type === 'info_blocks'} />
+        primaryHeading={index === 0} home={isHomeHero} info={section.type === 'info_blocks'} {routing} {feed} />
     </div>
   );
 })}

@@ -1,0 +1,71 @@
+.ve-library {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  padding: .75rem 1rem 1rem;
+  container-type: inline-size;
+}
+.ve-library-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .4rem;
+  margin-bottom: .65rem;
+}
+.ve-library-heading button { padding-inline: .5rem; font-size: .75rem; }
+.ve-library .ve-segment button { min-height: 2.35rem; min-width: 0; overflow-wrap: anywhere; }
+.ve-shell .ve-library .ve-segment button[aria-pressed=true],
+.ve-shell .ve-library .ve-segment button[aria-pressed=true]:hover {
+  background: hsl(var(--foreground));
+  color: hsl(var(--background));
+  font-weight: 600;
+}
+.ve-library button:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+.ve-sections, .ve-compositions {
+  display: grid;
+  gap: .65rem;
+  margin-top: .95rem;
+  padding: 3px;
+}
+.ve-sections { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ve-library :is(.ve-sections, .ve-compositions) button {
+  display: grid;
+  gap: .55rem;
+  text-align: left;
+  padding: .45rem;
+  border: 1px solid var(--ve-line);
+  border-radius: var(--radius-lg);
+  background: hsl(var(--surface-1));
+  overflow-wrap: anywhere;
+}
+.ve-library :is(.ve-sections, .ve-compositions) button:is(:hover,:focus-visible) {
+  border-color: var(--ve-active);
+}
+.ve-library .ve-diagram {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: hsl(var(--muted));
+  color: hsl(var(--foreground));
+  fill: currentColor;
+  border-radius: var(--radius-md);
+}
+.ve-sections button { grid-template-columns: minmax(0, 1fr) auto; }
+.ve-sections .ve-diagram { grid-column: 1 / -1; }
+.ve-sections button > span { font-size: .76rem; line-height: 1.35; }
+.ve-library button svg:not(.ve-diagram) { width: 14px; height: 14px; color: var(--ve-active); }
+.ve-compositions button { grid-template-columns: 36% minmax(0, 1fr) auto; }
+.ve-compositions small { line-height: 1.4; margin: .2rem 0 .4rem; }
+.ve-compositions span span { font-size: .72rem; font-weight: 600; }
+@media (pointer: coarse) {
+  .ve-library .ve-segment button, .ve-library-heading button { min-height: 44px; }
+}
+@container (min-width: 32rem) {
+  .ve-sections { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .ve-compositions button { grid-template-columns: 7rem minmax(0, 1fr) auto; }
+}
+@container (max-width: 15rem) {
+  .ve-sections { grid-template-columns: minmax(0,1fr); }
+  .ve-compositions button { grid-template-columns: minmax(0,1fr) auto; }
+  .ve-compositions .ve-diagram { grid-column: 1 / -1; }
+}

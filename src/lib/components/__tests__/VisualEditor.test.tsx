@@ -54,7 +54,7 @@ afterEach(() => {
 });
 
 async function openEditor(overrides: Partial<Page> = {}) {
-  render(<PageEditor page={{ ...page, ...overrides }} mode="edit" authors={[author]} editorUserId="editor" />);
+  render(<PageEditor page={{ ...page, ...overrides }} mode="edit" articleBasePath="articles" authors={[author]} editorUserId="editor" />);
   const name = overrides.template === 'default' ? 'Use sections' : 'Visual editor';
   fireEvent.click(screen.getByRole('button', { name }));
   const editor = within(await screen.findByRole('dialog', { name: 'Visual editor' }));
@@ -209,7 +209,7 @@ describe('Visual page editor', () => {
     expect(button('standard')).toHaveAttribute('aria-pressed', 'true');
     expect(button('ink')).toHaveAttribute('aria-pressed', 'true');
     click('Redo');
-    fireEvent.change(editor.getByRole('slider'), { target: { value: '72' } });
+    fireEvent.change(editor.getByRole('slider', { name: 'Image focus' }), { target: { value: '72' } });
     await waitFor(() => expect(preview.mock.calls.at(-1)?.[0]).toMatchObject({
       kind: 'page', payload: { sections: [
         { content: {
@@ -301,5 +301,83 @@ describe('Visual page editor', () => {
       template: 'landing', blocks: { blocks },
       sections: [{ type: 'hero', orderIndex: 0, content: { heading: 'New intro' } }, { type: 'cta', orderIndex: 1 }]
     });
+  });
+
+  it('resets a custom crop when a hero image changes', async () => {
+    const { click, editor, change } = await openEditor();
+    fireEvent.change(editor.getByRole('slider', { name: 'Vertical focus' }), { target: { value: '24' } });
+    click('Content');
+    change('/sun.jpg', '/moon.jpg');
+    click('Design');
+    expect(editor.getByRole('slider', { name: 'Vertical focus' })).toHaveAttribute('aria-valuetext', 'Auto');
+    click('Save changes');
+    await editor.findByText('No changes');
+    const hero = save.mock.calls[0][0].sections[0].content;
+    expect(hero.imageUrl).toBe('/moon.jpg');
+    expect(hero).not.toHaveProperty('focalPoint');
+    expect(hero).not.toHaveProperty('focalPointY');
+  });
+
+  it.each(['blog', 'articles'])('warns about repeated articles on the %s archive regardless of template', async slug => {
+    const { editor, click } = await openEditor({ slug, template: 'landing' });
+    fireEvent.click(editor.getAllByRole('button', { name: 'Add section' })[0]);
+    click(/^Latest articles/);
+    expect(editor.getByText(/already has an article archive/)).toBeVisible();
+    await editor.findByTitle('Desktop visual canvas');
+  });
+
+  it('returns keyboard focus on cancel and inserts an editable composition as one undo step', async () => {
+    const { editor, button, click } = await openEditor();
+    const add = editor.getAllByRole('button', { name: 'Add section' })[0];
+    fireEvent.click(add);
+    expect(button('Sections')).toHaveFocus();
+    fireEvent.keyDown(button('Sections'), { key: 'Escape' });
+    expect(add).toHaveFocus();
+    expect(button('Undo')).toBeDisabled();
+    fireEvent.click(add);
+    click('Compositions');
+    click(/^Journal/);
+    expect(editor.getByLabelText('Selected section')).toHaveValue('1');
+    expect(editor.getByDisplayValue('Field notes')).toBeInTheDocument();
+    click('Undo');
+    expect(editor.queryByDisplayValue('Field notes')).not.toBeInTheDocument();
+    expect(button('Save changes')).toBeDisabled();
+    click('Redo');
+    click('Save changes');
+    await editor.findByText('No changes');
+    expect(save.mock.calls[0][0].sections).toMatchObject([
+      { id: 'hero', orderIndex: 0 },
+      { type: 'hero', orderIndex: 1, content: { heading: 'Field notes' } },
+      { type: 'article_feed', orderIndex: 2, content: { layout: 'magazine', count: 3 } },
+      { id: 'grid', orderIndex: 3 }
+    ]);
+  });
+
+  it('copies compatible style settings without replacing the other section’s layout, media or feed settings', async () => {
+    const { editor, click, button } = await openEditor();
+    expect(button('Paste style')).toBeDisabled();
+    click('split');
+    click('ink');
+    click('editorial');
+    fireEvent.change(editor.getByRole('slider', { name: 'Image focus' }), { target: { value: '71' } });
+    fireEvent.change(editor.getByRole('slider', { name: 'Vertical focus' }), { target: { value: '34' } });
+    click('Copy style');
+    fireEvent.click(editor.getAllByRole('button', { name: 'Add section' })[0]);
+    click(/^Latest articles/);
+    fireEvent.change(editor.getByLabelText(/Articles to show/), { target: { value: '5' } });
+    fireEvent.click(editor.getByLabelText('Show images'));
+    click('Design');
+    click('list');
+    click('Paste style');
+    expect(button('ink')).toHaveAttribute('aria-pressed', 'true');
+    expect(button('list')).toHaveAttribute('aria-pressed', 'true');
+    click('Save changes');
+    await editor.findByText('No changes');
+    const [hero, feed] = save.mock.calls[0][0].sections;
+    expect(hero.content).toMatchObject({ imageUrl: '/sun.jpg', focalPoint: 71, focalPointY: 34 });
+    expect(feed.content).toMatchObject({
+      layout: 'list', count: 5, showImages: false, design: { surface: 'ink', typography: 'editorial' }
+    });
+    for (const field of ['focalPoint', 'focalPointY', 'imageUrl', 'motion']) expect(feed.content).not.toHaveProperty(field);
   });
 });

@@ -1,7 +1,7 @@
 {
   "project": "adastro",
   "version": "1.6.0",
-  "lastUpdated": "2026-12-14",
+  "lastUpdated": "2026-12-15",
   "surfaces": {
     "public": {
       "entryRoots": [
@@ -137,12 +137,17 @@
       "src/lib/components/PageEditor.tsx",
       "src/lib/components/VisualEditor.tsx",
       "src/lib/components/VisualCanvas.tsx",
+      "src/lib/components/SectionLibrary.tsx",
+      "src/lib/components/section-library.css",
+      "src/lib/components/SectionDesign.tsx",
       "src/lib/components/sectionModel.ts",
       "src/lib/components/visual-editor.css",
       "src/lib/components/DraftPreview.tsx",
       "src/pages/api/admin/preview.astro",
       "src/components/PageRenderer.astro",
       "src/components/PageSections.astro",
+      "src/components/sections/ArticleFeedSection.astro",
+      "src/components/sections/article-feed.ts",
       "src/styles/page-sections.css"
     ],
     "publicDiscovery": [

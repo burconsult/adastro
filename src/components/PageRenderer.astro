@@ -6,7 +6,7 @@ import { getSiteContentRouting } from "@/lib/site-config";
 import { sanitizeHtml } from "@/lib/utils/data-transform";
 import type { Page } from "@/lib/types";
 
-const { page, showTitle = true } = Astro.props as { page: Page; showTitle?: boolean };
+const { page, showTitle = true, preview = false } = Astro.props as { page: Page; showTitle?: boolean; preview?: boolean };
 const blocks = normalizeEditorJsData(page.contentBlocks ?? {});
 const contentHtml = page.contentHtml || editorJsToHtml(blocks);
 const contentRouting = await getSiteContentRouting();
@@ -16,11 +16,17 @@ const normalizedContentHtml = applyArticleBasePathToHtml(contentHtml, {
   localePrefix
 });
 const safeHtml = sanitizeHtml(normalizedContentHtml);
+const first = page.sections?.[0];
+const hasHeroTitle = first?.type === 'hero' && typeof first.content?.heading === 'string' && first.content.heading.trim();
 const hasSections = page.template !== 'default' && (page.sections?.length ?? 0) > 0;
 ---
 
 {hasSections ? (
-  <PageSections sections={page.sections} articleBasePath={contentRouting.articleBasePath} home={page.slug === 'home'} />
+  <>
+    {!hasHeroTitle && <h1 class="sr-only">{page.title}</h1>}
+    <PageSections sections={page.sections} {contentRouting} locale={localePrefix ?? page.locale}
+      home={page.slug === 'home'} {preview} />
+  </>
 ) : (
   <section class="mx-auto max-w-3xl px-6 py-16 sm:px-8">
     {showTitle && (

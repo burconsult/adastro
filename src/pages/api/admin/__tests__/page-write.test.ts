@@ -48,9 +48,10 @@ describe('admin page writes', () => {
   it('preserves visual fields and media metadata on admin create and update', async () => {
     const design = { spacing: 'compact', surface: 'ink', typography: 'theme', align: 'center' };
     const sections = [
-      { type: 'hero', content: { layout: 'split', motion: 'still', focalPoint: 100, mediaId: 'asset', design } },
+      { type: 'hero', content: { layout: 'split', motion: 'still', focalPoint: 100, focalPointY: 0, mediaId: 'asset', design } },
       { type: 'info_blocks', content: { treatment: 'numbered', columns: 2, items: [{ title: 'Intro' }], design } },
       { type: 'feature_grid', content: { treatment: 'cards', columns: 3, design } },
+      { type: 'article_feed', content: { heading: 'Stories', layout: 'list', count: 6, showExcerpt: false, showImages: true, design } },
       { type: 'rich_text', content: { bodyHtml: '<p>Hello</p>', design } },
       { type: 'image', content: { imageUrl: '/lake.webp', design } },
       { type: 'video', content: { sourceType: 'file', sourceUrl: '/lake.mp4', design } },
@@ -78,6 +79,12 @@ describe('admin page writes', () => {
   it.each([
     { sections: null },
     { sections: [{ type: 'made_up' }] },
+    { sections: [{ type: 'hero', content: { focalPointY: 101 } }] },
+    { sections: [{ type: 'article_feed', content: { count: 7 } }] },
+    { sections: [{ type: 'article_feed', content: { count: 0 } }] },
+    { sections: [{ type: 'article_feed', content: { count: 2.5 } }] },
+    { sections: [{ type: 'article_feed', content: { layout: 'split' } }] },
+    { sections: [{ type: 'article_feed', content: { showImages: 'false' } }] },
     { sections: [{ type: 'feature_grid', content: { items: 'not an array' } }] },
     { sections: [{ type: 'hero', content: { primaryCtaHref: 'javascript:invalid' } }] },
     { sections: [{ type: 'hero', content: { layout: 'not-a-layout' } }] },

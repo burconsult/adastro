@@ -39,11 +39,19 @@ export const pageSectionInputSchema = z.discriminatedUnion('type', [
     layout: z.enum(['cinematic', 'split', 'centered']).optional(),
     motion: z.enum(['orbit', 'still']).optional(),
     focalPoint: z.number().int().min(0).max(100).optional(),
+    focalPointY: z.number().int().min(0).max(100).optional(),
     ...heading, ...media, label: text, subheading: text, primaryCtaLabel: text,
     primaryCtaHref: text, secondaryCtaLabel: text, secondaryCtaHref: text
   }),
   section('info_blocks', grid),
   section('feature_grid', grid),
+  section('article_feed', {
+    ...heading, subtitle: text,
+    layout: z.enum(['magazine', 'grid', 'list']).optional(),
+    count: z.number().int().min(1).max(6).optional(),
+    showExcerpt: z.boolean().optional(),
+    showImages: z.boolean().optional()
+  }),
   section('rich_text', { ...heading, bodyHtml: text }),
   section('image', { ...heading, ...media, caption: text, linkHref: text }),
   section('video', {

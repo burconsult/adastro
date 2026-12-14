@@ -9,7 +9,7 @@ import { MediaManager } from './MediaManager';
 import { useEditorDraft } from './useEditorDraft';
 import type { PageSectionType as SectionType, PageTemplate } from '@/lib/pages/sections';
 import { normalizeEditorJsData } from '@/lib/editorjs';
-import { buildLocalizedPagePath } from '@/lib/routing/articles';
+import { buildLocalizedPagePath, isArticleArchiveSlug } from '@/lib/routing/articles';
 import { generateSlug } from '@/lib/utils/data-transform';
 import type { Author, Page, SEOMetadata } from '@/lib/types';
 import type { EditorJSData } from '@/lib/editorjs/types';
@@ -104,6 +104,16 @@ function SectionMediaField({ field, label, content, onChange }: {
 }) {
   const [open, setOpen] = useState(false);
   const video = field === 'sourceUrl';
+  function withMedia(url: string) {
+    const next = { ...content, [field]: url };
+    if (field === 'imageUrl' && url !== content.imageUrl) {
+      delete next.focalPoint;
+      delete next.focalPointY;
+      delete next.imageWidth;
+      delete next.imageHeight;
+    }
+    return next;
+  }
   return (
     <>
       <label className="block">
@@ -113,11 +123,7 @@ function SectionMediaField({ field, label, content, onChange }: {
           className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
           placeholder={video ? 'Video file URL or embed link' : '/images/example.jpg'}
           value={content[field] || ''}
-          onChange={(event) => onChange({
-            ...content,
-            [field]: event.target.value,
-            ...(field === 'imageUrl' ? { imageWidth: undefined, imageHeight: undefined } : {})
-          })}
+          onChange={(event) => onChange(withMedia(event.target.value))}
         />
       </label>
       <button type="button" className="btn btn-outline btn-sm mt-2" onClick={() => setOpen(true)}>
@@ -129,8 +135,7 @@ function SectionMediaField({ field, label, content, onChange }: {
           onClose={() => setOpen(false)}
           onSelect={(asset) => {
             onChange({
-              ...content,
-              [field]: asset.url,
+              ...withMedia(asset.url),
               ...(video ? { sourceType: 'file' } : {}),
               ...(field === 'imageUrl' ? {
                 imageAlt: asset.altText || '',
@@ -146,7 +151,7 @@ function SectionMediaField({ field, label, content, onChange }: {
   );
 }
 
-function renderSectionFields(section: SectionDefinition, index: number, updateSection: (index: number, content: SectionDefinition['content']) => void) {
+function renderSectionFields(section: SectionDefinition, index: number, updateSection: (index: number, content: SectionDefinition['content']) => void, visual = false) {
   return (
     <>
     {section.type === 'hero' && (
@@ -226,6 +231,47 @@ function renderSectionFields(section: SectionDefinition, index: number, updateSe
             onChange={(e) => updateSection(index, { ...section.content, secondaryCtaHref: e.target.value })}
           />
         </div>
+      </div>
+    )}
+
+    {section.type === 'article_feed' && (
+      <div className="space-y-4">
+        <p className="text-sm text-muted-foreground">Shows the newest published articles in this page’s language. The section stays hidden until there’s an article to show.</p>
+        <label className="block text-sm font-medium">
+          Heading
+          <input className="mt-1 w-full rounded-md border border-input px-3 py-2" type="text"
+            value={section.content.heading ?? ''}
+            onChange={e => updateSection(index, { ...section.content, heading: e.target.value })} />
+        </label>
+        <label className="block text-sm font-medium">
+          Introduction
+          <textarea className="mt-1 w-full rounded-md border border-input px-3 py-2" rows={2}
+            value={section.content.subtitle ?? ''}
+            onChange={e => updateSection(index, { ...section.content, subtitle: e.target.value })} />
+        </label>
+        <div className="flex flex-wrap gap-3">
+          {!visual && <label className="grow text-sm font-medium">
+            Layout
+            <select className="mt-1 w-full rounded-md border border-input px-3 py-2" value={section.content.layout ?? 'magazine'}
+              onChange={e => updateSection(index, { ...section.content, layout: e.target.value })}>
+              <option value="magazine">Magazine</option><option value="grid">Grid</option><option value="list">List</option>
+            </select>
+          </label>}
+          <label className="grow text-sm font-medium">
+            Articles to show
+            <select className="mt-1 w-full rounded-md border border-input px-3 py-2" value={section.content.count ?? 3}
+              onChange={e => updateSection(index, { ...section.content, count: Number(e.target.value) })}>
+              {[1, 2, 3, 4, 5, 6].map(n => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+        </div>
+        {(['showImages', 'showExcerpt'] as const).map(key => (
+          <label key={key} className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={section.content[key] !== false}
+              onChange={e => updateSection(index, { ...section.content, [key]: e.target.checked })} />
+            {key === 'showImages' ? 'Show images' : 'Show excerpts'}
+          </label>
+        ))}
       </div>
     )}
 
@@ -860,6 +906,7 @@ const PageEditorInner: React.FC<PageEditorProps> = ({
         {visual && (
           <React.Suspense fallback={<p role="status">Opening editor…</p>}>
             <VisualEditor
+              isArchive={isArticleArchiveSlug(formData.slug, articleBasePath)}
               payload={{ ...formData, id: mode === 'edit' ? page?.id : undefined, contentHtml }}
               sections={formData.sections} renderFields={renderSectionFields}
               onChange={(sections) => { updateField('sections', sections); setRemoved(null); }}

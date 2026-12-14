@@ -84,7 +84,7 @@ describe('MCP publishing', () => {
       const { tools } = await client.listTools();
       for (const name of ['page_create', 'page_update']) {
         const schema = JSON.stringify(tools.find(tool => tool.name === name)?.inputSchema);
-        for (const field of ['design', 'spacing', 'surface', 'typography', 'align', 'layout', 'motion', 'focalPoint', 'columns', 'treatment']) {
+        for (const field of ['design', 'spacing', 'surface', 'typography', 'align', 'layout', 'motion', 'focalPoint', 'focalPointY', 'columns', 'treatment', 'article_feed', 'magazine', 'count', 'showImages', 'showExcerpt']) {
           expect(schema).toContain(`"${field}"`);
         }
       }
@@ -98,9 +98,11 @@ describe('MCP publishing', () => {
       const grid = {
         type: 'feature_grid', content: { columns: 4, treatment: 'lines', design: { surface: 'tint' } }
       };
-      expect((await update([hero, grid])).isError).toBeFalsy();
+      const feed = { type: 'article_feed', content: { layout: 'magazine', count: 3, showImages: false, showExcerpt: true } };
+      expect((await update([hero, grid, feed])).isError).toBeFalsy();
+      expect((await update([{ type: 'article_feed', content: { count: 20 } }])).isError).toBe(true);
       expect(save).toHaveBeenCalledWith(id, expect.objectContaining({ template: 'landing' }),
-        [{ ...hero, orderIndex: 0 }, { ...grid, orderIndex: 1 }], expect.anything());
+        [{ ...hero, orderIndex: 0 }, { ...grid, orderIndex: 1 }, { ...feed, orderIndex: 2 }], expect.anything());
       expect((await update([{ type: 'hero', content: { focalPoint: 101 } }])).isError).toBe(true);
       expect((await update([{ type: 'info_blocks', content: { columns: '3' } }])).isError).toBe(true);
       expect((await update([{ type: 'cta', content: { design: { css: 'color:red' } } }])).isError).toBe(true);
