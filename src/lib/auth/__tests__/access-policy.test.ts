@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildInvitePasswordSetupPath,
   canRoleAccessAdminPath,
+  canUserAccessAdminPath,
   defaultPathForRole,
   resolveRoleSafeRedirect
 } from '../access-policy';
@@ -21,6 +22,20 @@ describe('auth access policy', () => {
     expect(canRoleAccessAdminPath('author', '/admin/users')).toBe(false);
     expect(canRoleAccessAdminPath('reader', '/admin/posts')).toBe(false);
     expect(canRoleAccessAdminPath('reader', '/profile')).toBe(true);
+  });
+
+  it('requires an assigned author profile before entering the admin workspace', () => {
+    for (const path of ['/admin/posts', '/admin/posts/new', '/admin/posts/edit/id', '/admin/pages', '/admin/pages/new', '/admin/pages/edit/id', '/admin/media']) {
+      expect(canUserAccessAdminPath({ role: 'author' }, path)).toBe(false);
+      expect(canUserAccessAdminPath({ role: 'author', authorId: ' ' }, path)).toBe(false);
+      expect(canUserAccessAdminPath({ role: 'admin' }, path)).toBe(true);
+      expect(canUserAccessAdminPath({ role: 'reader', authorId: 'a1' }, path)).toBe(false);
+    }
+    const author = { role: 'author', authorId: 'a1' };
+    expect(canUserAccessAdminPath(author, '/admin/posts')).toBe(true);
+    expect(canUserAccessAdminPath(author, '/admin/media')).toBe(true);
+    expect(canUserAccessAdminPath(author, '/admin/pages')).toBe(false);
+    expect(canUserAccessAdminPath({ role: 'author' }, '/profile')).toBe(true);
   });
 
   it('returns safe role-aware redirect paths', () => {

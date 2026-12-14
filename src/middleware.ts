@@ -1,5 +1,5 @@
 import { defineMiddleware } from 'astro:middleware';
-import { canRoleAccessAdminPath } from './lib/auth/access-policy.js';
+import { canUserAccessAdminPath } from './lib/auth/access-policy.js';
 import { authService } from './lib/auth/auth-helpers.js';
 import {
   HTML_BROWSER_CACHE_CONTROL,
@@ -250,7 +250,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
         return redirect(`${loginPath}?redirect=${encodeURIComponent(requestedPath)}`);
       }
 
-      if (isAdminRoute && !canRoleAccessAdminPath(user.role, url.pathname)) {
+      if (isAdminRoute && !canUserAccessAdminPath(user, url.pathname)) {
         const unauthorizedPath = localePath.hasLocalePrefix
           ? buildLocalizedPath('/auth/unauthorized', localePath.locale)
           : '/auth/unauthorized';

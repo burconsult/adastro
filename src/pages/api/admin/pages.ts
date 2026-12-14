@@ -1,7 +1,8 @@
 import type { APIRoute } from 'astro';
 import { PageRepository } from '@/lib/database/repositories/page-repository';
 import { requireAuthor } from '@/lib/auth/auth-helpers';
-import { editorJsToHtml, normalizeEditorJsData } from '@/lib/editorjs';
+import { normalizePageSections, resolvePageTemplate } from '@/lib/pages/sections';
+import { pageBodyPatch, pageWriteError } from '@/lib/pages/write';
 import { recordAuditEvent } from '@/lib/audit';
 
 const toOptionalQueryValue = (value: string | null): string | undefined => {
@@ -20,27 +21,6 @@ const parseNonNegativeInt = (value: string | null, fallback: number): number => 
   const parsed = Number.parseInt(value || '', 10);
   if (!Number.isFinite(parsed) || parsed < 0) return fallback;
   return parsed;
-};
-
-const normalizeSections = (sections: unknown) => {
-  if (!Array.isArray(sections)) return [];
-  return sections
-    .map((section, index) => {
-      if (!section || typeof section !== 'object') return null;
-      const record = section as Record<string, any>;
-      const type = typeof record.type === 'string' ? record.type.trim() : '';
-      if (!type) return null;
-      const content =
-        record.content && typeof record.content === 'object' && !Array.isArray(record.content)
-          ? record.content
-          : {};
-      const orderIndex =
-        typeof record.orderIndex === 'number' && Number.isFinite(record.orderIndex)
-          ? record.orderIndex
-          : index;
-      return { type, content, orderIndex };
-    })
-    .filter((section): section is { type: string; content: Record<string, any>; orderIndex: number } => Boolean(section));
 };
 
 export const GET: APIRoute = async ({ request }) => {
@@ -97,13 +77,6 @@ export const POST: APIRoute = async ({ request }) => {
     }
 
     const data = await request.json();
-    const rawBlocksProvided = Object.prototype.hasOwnProperty.call(data, 'blocks');
-    const normalizedBlocks = rawBlocksProvided ? normalizeEditorJsData(data.blocks) : { blocks: [] };
-    const derivedFromBlocks = normalizedBlocks.blocks.length > 0 ? editorJsToHtml(normalizedBlocks) : '';
-    const incomingContent = typeof data.content === 'string' ? data.content : '';
-    const incomingHtml = typeof data.contentHtml === 'string' ? data.contentHtml : '';
-    const contentHtml = incomingHtml.trim() || incomingContent.trim() || derivedFromBlocks;
-
     if (!data.title || !data.slug) {
       return new Response(JSON.stringify({
         error: 'Missing required fields',
@@ -119,7 +92,7 @@ export const POST: APIRoute = async ({ request }) => {
       ? (data.authorId || user.authorId || null)
       : user.authorId;
 
-    const sections = normalizeSections(data.sections);
+    const sections = normalizePageSections(data.sections);
 
     const publishedAt = data.publishedAt
       ? new Date(data.publishedAt)
@@ -132,9 +105,8 @@ export const POST: APIRoute = async ({ request }) => {
       slug: data.slug,
       locale: data.locale,
       status: data.status || 'draft',
-      template: data.template || 'default',
-      contentBlocks: rawBlocksProvided ? normalizedBlocks : undefined,
-      contentHtml,
+      template: resolvePageTemplate(data.template, sections),
+      ...pageBodyPatch(data),
       excerpt: data.excerpt,
       authorId,
       seoMetadata: data.seoMetadata,
@@ -154,6 +126,8 @@ export const POST: APIRoute = async ({ request }) => {
       headers: { 'Content-Type': 'application/json' }
     });
   } catch (error) {
+    const response = pageWriteError(error);
+    if (response) return response;
     console.error('Error creating page:', error);
     return new Response(JSON.stringify({
       error: 'Failed to create page',

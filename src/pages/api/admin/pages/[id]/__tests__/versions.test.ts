@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { NotFoundError } from '@/lib/database/connection';
+import { ConflictError, NotFoundError } from '@/lib/database/connection';
 
 const mocks = vi.hoisted(() => ({
   requireAuthor: vi.fn(),
@@ -83,6 +83,20 @@ describe('page version history route', () => {
       actorAuthorId: 'author-1',
       preserveAuthorId: true
     });
+  });
+
+  it('rejects a stale restore without writing to the audit log', async () => {
+    const expectedUpdatedAt = '2026-12-14T08:15:00.000Z';
+    mocks.restoreVersion.mockRejectedValueOnce(new ConflictError('Reload the page.'));
+    const response = await POST({
+      request: new Request('http://localhost/api/admin/pages/page-1/versions', {
+        method: 'POST', body: JSON.stringify({ versionId: 'version-1', expectedUpdatedAt })
+      }),
+      params: { id: 'page-1' }
+    } as any);
+    expect(response.status).toBe(409);
+    expect(mocks.restoreVersion.mock.calls[0][2]).toMatchObject({ expectedUpdatedAt });
+    expect(mocks.recordAuditEvent).not.toHaveBeenCalled();
   });
 
   it('returns 404 when the selected version does not belong to the page', async () => {

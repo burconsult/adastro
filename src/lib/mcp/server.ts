@@ -9,14 +9,17 @@ import { MediaRepository } from '@/lib/database/repositories/media-repository';
 import { AuthorRepository } from '@/lib/database/repositories/author-repository';
 import { CategoryRepository } from '@/lib/database/repositories/category-repository';
 import { TagRepository } from '@/lib/database/repositories/tag-repository';
-import { getSiteContentRouting } from '@/lib/site-config';
+import { getSiteContentRouting, getSiteLocaleConfig } from '@/lib/site-config';
 import { generateExcerpt, generateSlug, sanitizeHtml } from '@/lib/utils/data-transform';
 import { editorJsToHtml, normalizeEditorJsData } from '@/lib/editorjs';
 import { supabaseAdmin } from '@/lib/supabase';
 import { normalizeBooleanSetting } from '@/lib/setup/runtime';
 import { isFeatureActive } from '@/lib/features/state';
 import { getFeatureMcpExtensions } from '@/lib/features/runtime';
-import type { PageSectionInput } from '@/lib/database/repositories/page-section-repository';
+import {
+  normalizePageSections, pageSectionInputSchema, pageTemplatePatch, PAGE_TEMPLATES, parseExpectedUpdatedAt, resolvePageTemplate
+} from '@/lib/pages/sections';
+import { pageBodyPatch } from '@/lib/pages/write';
 import type { FeatureMcpToolRegistration } from '@/lib/features/types';
 import packageMetadata from '../../../package.json';
 
@@ -38,22 +41,24 @@ export interface AdAstroMcpToolDeps {
   getMedia(id: string): Promise<unknown>;
   listPosts(input: {
     status?: 'draft' | 'published' | 'scheduled';
+    locale?: string;
     search?: string;
     limit: number;
     offset: number;
   }): Promise<unknown>;
-  getPost(input: { id?: string; slug?: string }): Promise<unknown>;
+  getPost(input: { id?: string; slug?: string; locale?: string }): Promise<unknown>;
   createPost(input: JsonRecord): Promise<unknown>;
   updatePost(input: JsonRecord & { id: string }): Promise<unknown>;
   publishPost(input: { id: string; publishAt?: string }): Promise<unknown>;
   unpublishPost(input: { id: string }): Promise<unknown>;
   listPages(input: {
     status?: 'draft' | 'published' | 'archived';
+    locale?: string;
     search?: string;
     limit: number;
     offset: number;
   }): Promise<unknown>;
-  getPage(input: { id?: string; slug?: string }): Promise<unknown>;
+  getPage(input: { id?: string; slug?: string; locale?: string }): Promise<unknown>;
   createPage(input: JsonRecord): Promise<unknown>;
   updatePage(input: JsonRecord & { id: string }): Promise<unknown>;
   getSettings(input: { keys?: string[]; prefix?: string; category?: string }): Promise<unknown>;
@@ -73,30 +78,28 @@ const clampOffset = (value: unknown) => {
   return Math.max(0, Math.trunc(numeric));
 };
 
-const normalizeSections = (sections: unknown): PageSectionInput[] => {
-  if (!Array.isArray(sections)) return [];
-  const normalized: PageSectionInput[] = [];
+const localeInput = z.string().trim().regex(/^[a-z]{2}(?:-[a-z]{2})?$/).optional();
 
-  sections.forEach((section, index) => {
-    if (!section || typeof section !== 'object') return;
-    const record = section as Record<string, unknown>;
-    const type = typeof record.type === 'string' ? record.type.trim() : '';
-    if (!type) return;
+async function resolveContentLocale(locale: unknown) {
+  return localeInput.parse(locale) ?? (await getSiteLocaleConfig()).defaultLocale;
+}
 
-    const content =
-      record.content && typeof record.content === 'object' && !Array.isArray(record.content)
-        ? (record.content as Record<string, any>)
-        : {};
-    const orderIndex =
-      typeof record.orderIndex === 'number' && Number.isFinite(record.orderIndex)
-        ? record.orderIndex
-        : index;
+function checkLocale(requested: unknown, actual: string | undefined) {
+  if (requested !== undefined && requested !== actual) {
+    throw new Error('This ID does not match the requested locale.');
+  }
+}
 
-    normalized.push({ type, content, orderIndex });
-  });
-
-  return normalized;
-};
+function pageLayout(input: JsonRecord, existing?: { template: string; sections?: unknown[] }) {
+  const sections = input.sections === undefined ? undefined : normalizePageSections(input.sections);
+  const template = existing
+    ? pageTemplatePatch(input.template, sections, existing.template)
+    : resolvePageTemplate(input.template, sections ?? []);
+  if (template === 'default' && (sections ?? existing?.sections)?.length) {
+    throw new Error('The default template hides sections. Use landing, home or blog, or explicitly clear sections with [].');
+  }
+  return { template, sections };
+}
 
 function toToolText(result: unknown): string {
   return JSON.stringify(result, null, 2);
@@ -153,8 +156,9 @@ class DefaultAdAstroMcpToolDeps implements AdAstroMcpToolDeps {
   private readonly tagRepo = new TagRepository(true);
 
   async getStatus(): Promise<JsonRecord> {
-    const [routing, siteTitle, siteUrl, setupCompleted] = await Promise.all([
+    const [routing, localeConfig, siteTitle, siteUrl, setupCompleted] = await Promise.all([
       getSiteContentRouting({ refresh: true }),
+      getSiteLocaleConfig({ refresh: true }),
       this.settingsService.getSetting('site.title'),
       this.settingsService.getSetting('site.url'),
       this.settingsService.getSetting('setup.completed')
@@ -166,6 +170,8 @@ class DefaultAdAstroMcpToolDeps implements AdAstroMcpToolDeps {
       siteTitle,
       siteUrl,
       setupCompleted: normalizeBooleanSetting(setupCompleted),
+      defaultLocale: localeConfig.defaultLocale,
+      locales: localeConfig.locales,
       articlesBasePath: routing.articleBasePath,
       articlePermalinkStyle: routing.articlePermalinkStyle,
       serverTime: new Date().toISOString()
@@ -208,9 +214,10 @@ class DefaultAdAstroMcpToolDeps implements AdAstroMcpToolDeps {
     return asset;
   }
 
-  async listPosts(input: { status?: 'draft' | 'published' | 'scheduled'; search?: string; limit: number; offset: number }) {
+  async listPosts(input: { status?: 'draft' | 'published' | 'scheduled'; locale?: string; search?: string; limit: number; offset: number }) {
     const items = await this.postRepo.findWithFilters({
       status: input.status,
+      locale: input.locale,
       search: input.search,
       limit: input.limit,
       offset: input.offset
@@ -218,14 +225,15 @@ class DefaultAdAstroMcpToolDeps implements AdAstroMcpToolDeps {
     return { items, total: items.length };
   }
 
-  async getPost(input: { id?: string; slug?: string }) {
+  async getPost(input: { id?: string; slug?: string; locale?: string }) {
     if (input.id) {
       const post = await this.postRepo.findByIdWithRelations(input.id);
       if (!post) throw new Error(`Post not found: ${input.id}`);
+      checkLocale(input.locale, post.locale);
       return post;
     }
     if (input.slug) {
-      const post = await this.postRepo.findBySlug(input.slug);
+      const post = await this.postRepo.findBySlug(input.slug, await resolveContentLocale(input.locale));
       if (!post) throw new Error(`Post not found for slug: ${input.slug}`);
       return post;
     }
@@ -253,6 +261,7 @@ class DefaultAdAstroMcpToolDeps implements AdAstroMcpToolDeps {
     const post = await this.postRepo.create({
       title,
       slug,
+      locale: await resolveContentLocale(input.locale),
       content,
       blocks: blocksProvided ? normalizedBlocks : undefined,
       excerpt: typeof input.excerpt === 'string' && input.excerpt.trim()
@@ -275,6 +284,7 @@ class DefaultAdAstroMcpToolDeps implements AdAstroMcpToolDeps {
     const id = input.id;
     const existing = await this.postRepo.findById(id);
     if (!existing) throw new Error(`Post not found: ${id}`);
+    checkLocale(input.locale, existing.locale);
 
     const blocksProvided = Object.prototype.hasOwnProperty.call(input, 'blocks');
     const normalizedBlocks = blocksProvided ? normalizeEditorJsData((input as any).blocks) : undefined;
@@ -294,16 +304,18 @@ class DefaultAdAstroMcpToolDeps implements AdAstroMcpToolDeps {
         ? (input.slug.trim() || (typeof input.title === 'string' ? generateSlug(input.title) : undefined))
         : undefined,
       content: contentToPersist,
-      blocks: blocksProvided ? normalizedBlocks ?? { blocks: [] } : undefined,
-      excerpt: typeof input.excerpt === 'string' ? input.excerpt : undefined,
+      ...(blocksProvided ? { blocks: normalizedBlocks } : {}),
+      ...(typeof input.excerpt === 'string' ? { excerpt: input.excerpt } : {}),
       status: typeof input.status === 'string' ? (input.status as any) : undefined,
       authorId: typeof input.authorId === 'string' ? await resolvePreferredAuthorId(this.authorRepo, input.authorId) : undefined,
       categoryIds: Array.isArray(input.categoryIds) ? input.categoryIds.filter((v): v is string => typeof v === 'string') : undefined,
       tagIds: Array.isArray(input.tagIds) ? input.tagIds.filter((v): v is string => typeof v === 'string') : undefined,
-      featuredImageId: typeof input.featuredImageId === 'string' ? input.featuredImageId : undefined,
-      audioAssetId: typeof input.audioAssetId === 'string' ? input.audioAssetId : undefined,
-      seoMetadata: typeof input.seoMetadata === 'object' && input.seoMetadata !== null ? input.seoMetadata : undefined,
+      ...(typeof input.featuredImageId === 'string' ? { featuredImageId: input.featuredImageId } : {}),
+      ...(typeof input.audioAssetId === 'string' ? { audioAssetId: input.audioAssetId } : {}),
+      ...(typeof input.seoMetadata === 'object' && input.seoMetadata !== null ? { seoMetadata: input.seoMetadata } : {}),
       publishedAt: typeof input.publishedAt === 'string' ? new Date(input.publishedAt) : undefined
+    }, {
+      expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt) ?? existing.updatedAt.toISOString()
     });
 
     return (await this.postRepo.findByIdWithRelations(updated.id)) ?? updated;
@@ -317,9 +329,10 @@ class DefaultAdAstroMcpToolDeps implements AdAstroMcpToolDeps {
     return this.contentManager.unpublishPost(input.id);
   }
 
-  async listPages(input: { status?: 'draft' | 'published' | 'archived'; search?: string; limit: number; offset: number }) {
+  async listPages(input: { status?: 'draft' | 'published' | 'archived'; locale?: string; search?: string; limit: number; offset: number }) {
     const items = await this.pageRepo.findWithFilters({
       status: input.status,
+      locale: input.locale,
       search: input.search,
       limit: input.limit,
       offset: input.offset
@@ -327,14 +340,15 @@ class DefaultAdAstroMcpToolDeps implements AdAstroMcpToolDeps {
     return { items, total: items.length };
   }
 
-  async getPage(input: { id?: string; slug?: string }) {
+  async getPage(input: { id?: string; slug?: string; locale?: string }) {
     if (input.id) {
       const page = await this.pageRepo.findByIdWithRelations(input.id);
       if (!page) throw new Error(`Page not found: ${input.id}`);
+      checkLocale(input.locale, page.locale);
       return page;
     }
     if (input.slug) {
-      const page = await this.pageRepo.findBySlug(input.slug);
+      const page = await this.pageRepo.findBySlug(input.slug, await resolveContentLocale(input.locale));
       if (!page) throw new Error(`Page not found for slug: ${input.slug}`);
       return page;
     }
@@ -349,72 +363,46 @@ class DefaultAdAstroMcpToolDeps implements AdAstroMcpToolDeps {
     const slug = slugCandidate || generateSlug(title);
     if (!slug) throw new Error('Could not generate a valid page slug.');
 
-    const blocksProvided = Object.prototype.hasOwnProperty.call(input, 'blocks');
-    const normalizedBlocks = blocksProvided ? normalizeEditorJsData((input as any).blocks) : { blocks: [] };
-    const derivedFromBlocks = normalizedBlocks.blocks.length > 0 ? editorJsToHtml(normalizedBlocks) : '';
-    const incomingContent = typeof input.content === 'string' ? sanitizeHtml(input.content) : '';
-    const incomingHtml = typeof input.contentHtml === 'string' ? sanitizeHtml(input.contentHtml) : '';
-    const contentHtml = incomingHtml.trim() || incomingContent.trim() || derivedFromBlocks;
-
+    const { sections, template } = pageLayout(input);
+    const body = pageBodyPatch(input);
     const authorId = await resolvePreferredAuthorId(this.authorRepo, typeof input.authorId === 'string' ? input.authorId : undefined);
-    const sections = normalizeSections((input as any).sections);
 
     return this.pageRepo.createWithSections({
       title,
       slug,
+      locale: await resolveContentLocale(input.locale),
       status: (typeof input.status === 'string' ? input.status : 'draft') as any,
-      template: typeof input.template === 'string' && input.template.trim() ? input.template.trim() : 'default',
-      contentBlocks: blocksProvided ? normalizedBlocks : undefined,
-      contentHtml,
+      template,
+      ...body,
       excerpt: typeof input.excerpt === 'string' ? input.excerpt : undefined,
       authorId,
       seoMetadata: typeof input.seoMetadata === 'object' && input.seoMetadata !== null ? input.seoMetadata : undefined,
       publishedAt: typeof input.publishedAt === 'string' ? new Date(input.publishedAt) : undefined
-    }, sections);
+    }, sections ?? []);
   }
 
   async updatePage(input: JsonRecord & { id: string }) {
     const id = input.id;
     const existing = await this.pageRepo.findByIdWithRelations(id);
     if (!existing) throw new Error(`Page not found: ${id}`);
+    checkLocale(input.locale, existing.locale);
 
-    const blocksProvided = Object.prototype.hasOwnProperty.call(input, 'blocks');
-    const normalizedBlocks = blocksProvided ? normalizeEditorJsData((input as any).blocks) : undefined;
-    const derivedFromBlocks = normalizedBlocks && normalizedBlocks.blocks.length > 0 ? editorJsToHtml(normalizedBlocks) : '';
-    const incomingContent = typeof input.content === 'string' ? sanitizeHtml(input.content) : '';
-    const incomingHtml = typeof input.contentHtml === 'string' ? sanitizeHtml(input.contentHtml) : '';
-
-    let contentHtml: string | undefined;
-    if (incomingHtml.trim()) {
-      contentHtml = incomingHtml;
-    } else if (incomingContent.trim()) {
-      contentHtml = incomingContent;
-    } else if (blocksProvided) {
-      contentHtml = derivedFromBlocks || existing.contentHtml || '';
-    }
-
-    const sections = Object.prototype.hasOwnProperty.call(input, 'sections')
-      ? normalizeSections((input as any).sections)
-      : (existing.sections ?? []).map((section, index) => ({
-          type: section.type,
-          content: section.content ?? {},
-          orderIndex: typeof (section as any).orderIndex === 'number' ? (section as any).orderIndex : index
-        }));
-
+    const { sections, template } = pageLayout(input, existing);
     return this.pageRepo.updateWithSections(id, {
       title: typeof input.title === 'string' ? input.title.trim() || undefined : undefined,
       slug: typeof input.slug === 'string'
         ? (input.slug.trim() || (typeof input.title === 'string' ? generateSlug(input.title) : undefined))
         : undefined,
       status: typeof input.status === 'string' ? (input.status as any) : undefined,
-      template: typeof input.template === 'string' ? input.template : undefined,
+      template,
       excerpt: typeof input.excerpt === 'string' ? input.excerpt : undefined,
       seoMetadata: typeof input.seoMetadata === 'object' && input.seoMetadata !== null ? input.seoMetadata : undefined,
       publishedAt: typeof input.publishedAt === 'string' ? new Date(input.publishedAt) : undefined,
       authorId: typeof input.authorId === 'string' ? await resolvePreferredAuthorId(this.authorRepo, input.authorId) : undefined,
-      ...(blocksProvided ? { contentBlocks: normalizedBlocks ?? { blocks: [] } } : {}),
-      ...(contentHtml !== undefined ? { contentHtml } : {})
-    }, sections);
+      ...pageBodyPatch(input, existing)
+    }, sections, {
+      expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt) ?? existing.updatedAt.toISOString()
+    });
   }
 
   async getSettings(input: { keys?: string[]; prefix?: string; category?: string }) {
@@ -611,9 +599,9 @@ function registerFeatureTools(
       server.registerTool(tool.name, {
         title: tool.title,
         description: tool.description,
-        ...(tool.inputSchema ? { inputSchema: tool.inputSchema } : {}),
+        ...(tool.inputSchema ? { inputSchema: tool.inputSchema as z.ZodRawShape } : {}),
         ...(tool.annotations ? { annotations: tool.annotations } : {})
-      }, async (args) => runTool(() => tool.handler(args as Record<string, unknown>)));
+      }, async (args: unknown) => runTool(() => tool.handler(args as Record<string, unknown>)));
     }
   }
 }
@@ -709,12 +697,14 @@ export async function createAdAstroMcpServer(
     title: 'List Posts',
     description: 'List posts (draft, published, scheduled) with search and pagination.',
     inputSchema: {
+      locale: localeInput,
       ...listSchema,
       status: z.enum(['draft', 'published', 'scheduled']).optional()
     },
     annotations: { readOnlyHint: true, idempotentHint: true }
   }, async (args) => runTool(() => deps.listPosts({
     status: args.status,
+    locale: args.locale,
     search: args.search,
     limit: clampLimit(args.limit),
     offset: clampOffset(args.offset)
@@ -722,8 +712,9 @@ export async function createAdAstroMcpServer(
 
   server.registerTool('post_get', {
     title: 'Get Post',
-    description: 'Get a single post by id or slug.',
+    description: 'Get a post by id or slug. Slug lookup uses the site default locale unless specified.',
     inputSchema: {
+      locale: localeInput,
       id: z.string().uuid().optional(),
       slug: z.string().trim().min(1).max(240).optional()
     },
@@ -734,6 +725,7 @@ export async function createAdAstroMcpServer(
     title: 'Create Post',
     description: 'Create a blog post. Provide content HTML/text or EditorJS blocks.',
     inputSchema: {
+      locale: localeInput,
       title: z.string().trim().min(1).max(240),
       slug: z.string().trim().min(1).max(240).optional(),
       content: z.string().optional(),
@@ -753,8 +745,10 @@ export async function createAdAstroMcpServer(
 
   server.registerTool('post_update', {
     title: 'Update Post',
-    description: 'Update an existing post by id.',
+    description: 'Update a post by id. Locale must match if supplied. Pass updatedAt as expectedUpdatedAt to reject stale writes.',
     inputSchema: {
+      expectedUpdatedAt: z.iso.datetime({ offset: true }).optional(),
+      locale: localeInput,
       id: z.string().uuid(),
       title: z.string().trim().min(1).max(240).optional(),
       slug: z.string().trim().min(1).max(240).optional(),
@@ -796,12 +790,14 @@ export async function createAdAstroMcpServer(
     title: 'List Pages',
     description: 'List pages with search and pagination.',
     inputSchema: {
+      locale: localeInput,
       ...listSchema,
       status: z.enum(['draft', 'published', 'archived']).optional()
     },
     annotations: { readOnlyHint: true, idempotentHint: true }
   }, async (args) => runTool(() => deps.listPages({
     status: args.status,
+    locale: args.locale,
     search: args.search,
     limit: clampLimit(args.limit),
     offset: clampOffset(args.offset)
@@ -809,8 +805,9 @@ export async function createAdAstroMcpServer(
 
   server.registerTool('page_get', {
     title: 'Get Page',
-    description: 'Get a page by id or slug.',
+    description: 'Get a page by id or slug. Slug lookup uses the site default locale unless specified.',
     inputSchema: {
+      locale: localeInput,
       id: z.string().uuid().optional(),
       slug: z.string().trim().min(1).max(240).optional()
     },
@@ -819,12 +816,13 @@ export async function createAdAstroMcpServer(
 
   server.registerTool('page_create', {
     title: 'Create Page',
-    description: 'Create a page with sections and/or EditorJS blocks.',
+    description: 'Create a page. Sections use landing by default and take precedence over EditorJS blocks. Omit sections for a classic page.',
     inputSchema: {
+      locale: localeInput,
       title: z.string().trim().min(1).max(240),
       slug: z.string().trim().min(1).max(240).optional(),
       status: z.enum(['draft', 'published', 'archived']).optional(),
-      template: z.string().trim().max(100).optional(),
+      template: z.enum(PAGE_TEMPLATES).optional(),
       content: z.string().optional(),
       contentHtml: z.string().optional(),
       excerpt: z.string().max(500).optional(),
@@ -832,24 +830,22 @@ export async function createAdAstroMcpServer(
       seoMetadata: z.record(z.string(), z.unknown()).optional(),
       publishedAt: z.string().optional(),
       blocks: z.record(z.string(), z.unknown()).optional(),
-      sections: z.array(z.object({
-        type: z.string().trim().min(1).max(100),
-        content: z.record(z.string(), z.unknown()).optional(),
-        orderIndex: z.number().int().optional()
-      })).optional()
+      sections: z.array(pageSectionInputSchema).optional()
     },
     annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false }
   }, async (args) => runTool(() => deps.createPage(args as JsonRecord)));
 
   server.registerTool('page_update', {
     title: 'Update Page',
-    description: 'Update an existing page by id.',
+    description: 'Update a page by id. Locale must match if supplied. Pass updatedAt as expectedUpdatedAt to reject stale writes. Omit sections to preserve them, or pass [] to clear.',
     inputSchema: {
+      expectedUpdatedAt: z.iso.datetime({ offset: true }).optional(),
+      locale: localeInput,
       id: z.string().uuid(),
       title: z.string().trim().min(1).max(240).optional(),
       slug: z.string().trim().min(1).max(240).optional(),
       status: z.enum(['draft', 'published', 'archived']).optional(),
-      template: z.string().trim().max(100).optional(),
+      template: z.enum(PAGE_TEMPLATES).optional(),
       content: z.string().optional(),
       contentHtml: z.string().optional(),
       excerpt: z.string().max(500).optional(),
@@ -857,11 +853,7 @@ export async function createAdAstroMcpServer(
       seoMetadata: z.record(z.string(), z.unknown()).optional(),
       publishedAt: z.string().optional(),
       blocks: z.record(z.string(), z.unknown()).optional(),
-      sections: z.array(z.object({
-        type: z.string().trim().min(1).max(100),
-        content: z.record(z.string(), z.unknown()).optional(),
-        orderIndex: z.number().int().optional()
-      })).optional()
+      sections: z.array(pageSectionInputSchema).optional()
     },
     annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false }
   }, async (args) => runTool(() => deps.updatePage(args as JsonRecord & { id: string })));

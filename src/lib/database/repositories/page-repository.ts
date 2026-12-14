@@ -6,9 +6,11 @@ import { PageSectionRepository, type PageSectionInput } from './page-section-rep
 import type { ContentVersion, Page, PageFilters, PageStatus } from '../../types/index.js';
 import type { EditorJSData } from '../../editorjs/types.js';
 import type { Database } from '../../supabase.js';
+import { normalizePageSections } from '../../pages/sections.js';
 import { DEFAULT_LOCALE, normalizeLocaleCode } from '../../i18n/locales.js';
 
 type PageRow = Database['public']['Tables']['pages']['Row'];
+type SavedPageRow = PageRow & { sections: Array<Database['public']['Tables']['page_sections']['Row']> };
 type CreatePageData = Database['public']['Tables']['pages']['Insert'];
 type UpdatePageData = Database['public']['Tables']['pages']['Update'];
 type PageVersionRow = Database['public']['Tables']['page_versions']['Row'];
@@ -21,21 +23,21 @@ export type PageSnapshot = {
   status: PageStatus;
   template: string;
   contentBlocks: EditorJSData;
-  contentHtml?: string;
-  excerpt?: string;
+  contentHtml?: string | null;
+  excerpt?: string | null;
   authorId?: string | null;
   seoMetadata?: any;
-  publishedAt?: string;
+  publishedAt?: string | null;
   sections: PageSectionInput[];
 };
 
 type SaveOptions = {
   actorAuthorId?: string | null;
-  skipVersion?: boolean;
+  expectedAuthorId?: string;
+  expectedUpdatedAt?: string;
 };
 
-type RestoreOptions = {
-  actorAuthorId?: string | null;
+type RestoreOptions = SaveOptions & {
   preserveAuthorId?: boolean;
 };
 
@@ -46,11 +48,11 @@ export interface CreatePage {
   status?: PageStatus;
   template?: string;
   contentBlocks?: EditorJSData;
-  contentHtml?: string;
-  excerpt?: string;
+  contentHtml?: string | null;
+  excerpt?: string | null;
   authorId?: string | null;
   seoMetadata?: any;
-  publishedAt?: Date;
+  publishedAt?: Date | null;
 }
 
 export interface UpdatePage {
@@ -60,19 +62,16 @@ export interface UpdatePage {
   status?: PageStatus;
   template?: string;
   contentBlocks?: EditorJSData;
-  contentHtml?: string;
-  excerpt?: string;
+  contentHtml?: string | null;
+  excerpt?: string | null;
   authorId?: string | null;
   seoMetadata?: any;
-  publishedAt?: Date;
+  publishedAt?: Date | null;
 }
 
 export class PageRepository extends BaseRepository<Page, CreatePage, UpdatePage> {
   private authorRepo: AuthorRepository;
   private sectionRepo: PageSectionRepository;
-  private currentUpdatePageId: string | null = null;
-  private currentUpdatePageSlug: string | null = null;
-  private currentUpdatePageLocale: string | null = null;
 
   constructor(useAdmin = false) {
     super('pages', useAdmin);
@@ -116,14 +115,12 @@ export class PageRepository extends BaseRepository<Page, CreatePage, UpdatePage>
     if ('locale' in data && data.locale !== undefined) mapped.locale = normalizeLocaleCode(data.locale, DEFAULT_LOCALE);
     if ('status' in data && data.status !== undefined) mapped.status = data.status;
     if ('template' in data && data.template !== undefined) mapped.template = data.template;
-    if (Object.prototype.hasOwnProperty.call(data, 'contentBlocks')) {
-      mapped.content_blocks = data.contentBlocks ?? { blocks: [] };
-    }
-    if ('contentHtml' in data) mapped.content_html = data.contentHtml || null;
-    if ('excerpt' in data) mapped.excerpt = data.excerpt || null;
-    if ('authorId' in data) mapped.author_id = data.authorId ?? null;
-    if ('seoMetadata' in data) mapped.seo_metadata = data.seoMetadata || null;
-    if ('publishedAt' in data) mapped.published_at = data.publishedAt?.toISOString() || null;
+    if (data.contentBlocks !== undefined) mapped.content_blocks = data.contentBlocks;
+    if (data.contentHtml !== undefined) mapped.content_html = data.contentHtml || null;
+    if (data.excerpt !== undefined) mapped.excerpt = data.excerpt || null;
+    if (data.authorId !== undefined) mapped.author_id = data.authorId ?? null;
+    if (data.seoMetadata !== undefined) mapped.seo_metadata = data.seoMetadata || null;
+    if (data.publishedAt !== undefined) mapped.published_at = data.publishedAt?.toISOString() || null;
 
     return mapped;
   }
@@ -158,7 +155,7 @@ export class PageRepository extends BaseRepository<Page, CreatePage, UpdatePage>
     }
   }
 
-  async validateUpdate(data: UpdatePage): Promise<void> {
+  async validateUpdate(data: UpdatePage, current?: Page): Promise<void> {
     try {
       if (data.title !== undefined && data.title.trim().length === 0) {
         throw new Error('Title cannot be empty');
@@ -171,11 +168,11 @@ export class PageRepository extends BaseRepository<Page, CreatePage, UpdatePage>
     }
 
     if (data.slug || data.locale) {
-      const targetSlug = (data.slug ?? this.currentUpdatePageSlug ?? '').trim();
-      const targetLocale = normalizeLocaleCode(data.locale ?? this.currentUpdatePageLocale, DEFAULT_LOCALE);
-      if (targetSlug) {
+      const targetSlug = (data.slug ?? current?.slug ?? '').trim();
+      const targetLocale = normalizeLocaleCode(data.locale ?? current?.locale, DEFAULT_LOCALE);
+      if (targetSlug && (targetSlug !== current?.slug || targetLocale !== current.locale)) {
         const existingPage = await this.findBySlug(targetSlug, targetLocale);
-        const updatingId = this.currentUpdatePageId;
+        const updatingId = current?.id;
         if (existingPage && (!updatingId || existingPage.id !== updatingId)) {
           throw new ConflictError('Page with this slug already exists for the selected locale');
         }
@@ -191,74 +188,11 @@ export class PageRepository extends BaseRepository<Page, CreatePage, UpdatePage>
   }
 
   async create(data: CreatePage, options: SaveOptions = {}): Promise<Page> {
-    const payload: CreatePage = {
-      ...data,
-      locale: normalizeLocaleCode(data.locale, DEFAULT_LOCALE)
-    };
-    await this.validateCreate(payload);
-
-    const mapped = this.mapToDatabase(payload);
-    const row = await this.db.executeQuery(
-      async (client) => {
-        const result = await client
-          .from('pages')
-          .insert(mapped)
-          .select()
-          .single();
-        return result;
-      },
-      'create page'
-    );
-
-    const created = await this.findByIdWithRelations(row.id) as Page;
-    if (!options.skipVersion) {
-      await this.createVersion(created, options.actorAuthorId ?? null);
-    }
-    return created;
+    return this.createWithSections(data, [], options);
   }
 
   async update(id: string, data: UpdatePage, options: SaveOptions = {}): Promise<Page> {
-    const existingPage = await this.findById(id);
-    if (!existingPage) {
-      throw new NotFoundError('Page', id);
-    }
-
-    this.currentUpdatePageId = id;
-    this.currentUpdatePageSlug = existingPage.slug;
-    this.currentUpdatePageLocale = existingPage.locale;
-    try {
-      await this.validateUpdate(data);
-    } finally {
-      this.currentUpdatePageId = null;
-      this.currentUpdatePageSlug = null;
-      this.currentUpdatePageLocale = null;
-    }
-
-    const mapped = this.mapToDatabase({
-      ...data,
-      ...(data.locale ? { locale: normalizeLocaleCode(data.locale, DEFAULT_LOCALE) } : {})
-    });
-    await this.db.executeOptionalQuery(
-      async (client) => {
-        const result = await client
-          .from('pages')
-          .update(mapped)
-          .eq('id', id)
-          .select()
-          .maybeSingle();
-        return result;
-      },
-      'update page'
-    );
-
-    const withRelations = await this.findByIdWithRelations(id);
-    if (!withRelations) {
-      throw new NotFoundError('Page', id);
-    }
-    if (!options.skipVersion) {
-      await this.createVersion(withRelations, options.actorAuthorId ?? null);
-    }
-    return withRelations;
+    return this.updateWithSections(id, data, undefined, options);
   }
 
   async findBySlug(slug: string, locale?: string): Promise<Page | null> {
@@ -274,11 +208,7 @@ export class PageRepository extends BaseRepository<Page, CreatePage, UpdatePage>
             .eq('locale', normalizedLocale)
             .maybeSingle();
 
-          if (result.data) {
-            result.data = this.mapFromDatabase(result.data);
-          }
-
-          return result;
+          return { ...result, data: result.data ? this.mapFromDatabase(result.data) : null };
         },
         'findBySlug pages'
       );
@@ -296,11 +226,7 @@ export class PageRepository extends BaseRepository<Page, CreatePage, UpdatePage>
           .order('updated_at', { ascending: false })
           .limit(1);
 
-        if (result.data) {
-          result.data = result.data.map((row) => this.mapFromDatabase(row));
-        }
-
-        return result;
+        return { ...result, data: result.data?.map((row) => this.mapFromDatabase(row)) ?? null };
       },
       'findBySlug pages fallback'
     );
@@ -326,11 +252,7 @@ export class PageRepository extends BaseRepository<Page, CreatePage, UpdatePage>
           .eq('slug', slug)
           .in('locale', normalizedLocales);
 
-        if (result.data) {
-          result.data = result.data.map((row) => this.mapFromDatabase(row));
-        }
-
-        return result;
+        return { ...result, data: result.data?.map((row) => this.mapFromDatabase(row)) ?? null };
       },
       'findBySlugInLocales pages'
     );
@@ -386,11 +308,7 @@ export class PageRepository extends BaseRepository<Page, CreatePage, UpdatePage>
           .order('version_number', { ascending: false })
           .limit(normalizedLimit);
 
-        if (result.data) {
-          result.data = result.data.map((row) => this.mapVersionFromDatabase(row));
-        }
-
-        return result;
+        return { ...result, data: result.data?.map((row) => this.mapVersionFromDatabase(row)) ?? null };
       },
       'find page versions'
     );
@@ -413,11 +331,7 @@ export class PageRepository extends BaseRepository<Page, CreatePage, UpdatePage>
           .eq('page_id', pageId)
           .maybeSingle();
 
-        if (result.data) {
-          result.data = this.mapVersionFromDatabase(result.data);
-        }
-
-        return result;
+        return { ...result, data: result.data ? this.mapVersionFromDatabase(result.data) : null };
       },
       'find page version'
     );
@@ -434,12 +348,16 @@ export class PageRepository extends BaseRepository<Page, CreatePage, UpdatePage>
       status: snapshot.status,
       template: snapshot.template,
       contentBlocks: snapshot.contentBlocks,
-      contentHtml: snapshot.contentHtml,
-      excerpt: snapshot.excerpt,
-      authorId: options.preserveAuthorId ? undefined : snapshot.authorId,
-      seoMetadata: snapshot.seoMetadata,
-      publishedAt: snapshot.publishedAt ? new Date(snapshot.publishedAt) : undefined
-    }, snapshot.sections, { actorAuthorId: options.actorAuthorId ?? null });
+      contentHtml: snapshot.contentHtml ?? null,
+      excerpt: snapshot.excerpt ?? null,
+      authorId: options.preserveAuthorId ? undefined : snapshot.authorId ?? null,
+      seoMetadata: snapshot.seoMetadata ?? null,
+      publishedAt: snapshot.publishedAt ? new Date(snapshot.publishedAt) : null
+    }, normalizePageSections(snapshot.sections), {
+      actorAuthorId: options.actorAuthorId,
+      expectedAuthorId: options.preserveAuthorId ? options.actorAuthorId ?? undefined : options.expectedAuthorId,
+      expectedUpdatedAt: options.expectedUpdatedAt
+    });
   }
 
   async findWithFilters(filters: PageFilters): Promise<Page[]> {
@@ -474,11 +392,7 @@ export class PageRepository extends BaseRepository<Page, CreatePage, UpdatePage>
         query = query.order('updated_at', { ascending: false });
 
         const result = await query;
-        if (result.data) {
-          result.data = result.data.map((row) => this.mapFromDatabase(row));
-        }
-
-        return result;
+        return { ...result, data: result.data?.map((row) => this.mapFromDatabase(row)) ?? null };
       },
       'findWithFilters pages'
     );
@@ -491,59 +405,45 @@ export class PageRepository extends BaseRepository<Page, CreatePage, UpdatePage>
     return hydrated;
   }
 
-  async updateWithSections(id: string, data: UpdatePage, sections: PageSectionInput[], options: SaveOptions = {}): Promise<Page> {
-    const updated = await this.update(id, data, { ...options, skipVersion: true });
-    await this.sectionRepo.replaceForPage(id, sections);
-    const withSections = await this.findByIdWithRelations(updated.id) as Page;
-    if (!options.skipVersion) {
-      await this.createVersion(withSections, options.actorAuthorId ?? null);
-    }
-    return withSections;
+  async updateWithSections(
+    id: string, data: UpdatePage, sections?: PageSectionInput[], options: SaveOptions = {}
+  ): Promise<Page> {
+    const existing = await this.findByIdOrThrow(id);
+    await this.validateUpdate(data, existing);
+    return this.savePage(id, data, sections, options);
   }
 
   async createWithSections(data: CreatePage, sections: PageSectionInput[], options: SaveOptions = {}): Promise<Page> {
-    const page = await this.create(data, { ...options, skipVersion: true });
-    await this.sectionRepo.replaceForPage(page.id, sections);
-    const withSections = await this.findByIdWithRelations(page.id) as Page;
-    if (!options.skipVersion) {
-      await this.createVersion(withSections, options.actorAuthorId ?? null);
-    }
-    return withSections;
+    const payload = { ...data, locale: normalizeLocaleCode(data.locale, DEFAULT_LOCALE) };
+    await this.validateCreate(payload);
+    return this.savePage(null, payload, sections, options);
   }
 
-  private toSnapshot(page: Page): PageSnapshot {
+  private async savePage(
+    id: string | null, data: CreatePage | UpdatePage, sections: PageSectionInput[] | undefined, options: SaveOptions
+  ): Promise<Page> {
+    const row = await this.db.executeQuery<SavedPageRow>(async (client) => {
+      const result = await (client as any).rpc('save_page_with_sections', {
+        target_page_id: id,
+        page_patch: this.mapToDatabase(data),
+        section_inputs: sections ?? null,
+        actor_author_id: options.actorAuthorId ?? null,
+        expected_author_id: options.expectedAuthorId ?? null,
+        expected_updated_at: options.expectedUpdatedAt ?? null
+      });
+      if (result.error?.code === 'PT409') {
+        throw new ConflictError('This page changed since you loaded it. Reload before saving again.');
+      }
+      if (result.error?.code === 'P0002') throw new NotFoundError('Page', id ?? undefined);
+      return result;
+    }, 'save page with sections and version');
+
+    const page = this.mapFromDatabase(row);
     return {
-      schemaVersion: 1,
-      title: page.title,
-      slug: page.slug,
-      locale: page.locale || DEFAULT_LOCALE,
-      status: page.status,
-      template: page.template,
-      contentBlocks: page.contentBlocks ?? { blocks: [] },
-      contentHtml: page.contentHtml,
-      excerpt: page.excerpt,
-      authorId: page.author?.id ?? null,
-      seoMetadata: page.seoMetadata,
-      publishedAt: page.publishedAt?.toISOString(),
-      sections: (page.sections ?? []).map((section) => ({
-        type: section.type,
-        content: section.content,
-        orderIndex: section.orderIndex
-      }))
+      ...page,
+      author: page.author ? await this.authorRepo.findById(page.author.id) ?? page.author : undefined,
+      sections: row.sections.map((section) => this.sectionRepo.mapFromDatabase(section))
     };
-  }
-
-  private async createVersion(page: Page, actorAuthorId?: string | null): Promise<void> {
-    await this.db.executeQuery(
-      async (client) => {
-        return (client as any).rpc('create_page_version', {
-          target_page_id: page.id,
-          version_snapshot: this.toSnapshot(page),
-          actor_author_id: actorAuthorId ?? null
-        });
-      },
-      'create page version'
-    );
   }
 
   private async populateRelations(page: Page): Promise<Page> {

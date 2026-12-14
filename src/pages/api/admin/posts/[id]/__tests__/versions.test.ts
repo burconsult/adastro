@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { NotFoundError } from '@/lib/database/connection';
+import { ConflictError, NotFoundError } from '@/lib/database/connection';
 
 const mocks = vi.hoisted(() => ({
   requireAuthor: vi.fn(),
@@ -37,6 +37,7 @@ describe('post version history route', () => {
     });
     mocks.findByIdWithRelations.mockResolvedValue({
       id: 'post-1',
+      updatedAt: new Date('2026-09-01T00:00:00Z'),
       author: { id: 'author-1' }
     });
     mocks.findVersions.mockResolvedValue([{ id: 'version-1', versionNumber: 1 }]);
@@ -81,8 +82,25 @@ describe('post version history route', () => {
     expect(response.status).toBe(200);
     expect(mocks.restoreVersion).toHaveBeenCalledWith('post-1', 'version-1', {
       actorAuthorId: 'author-1',
-      preserveAuthorId: true
+      preserveAuthorId: true,
+      expectedAuthorId: 'author-1',
+      expectedUpdatedAt: '2026-09-01T00:00:00.000Z'
     });
+  });
+
+  it('reports a stale restore without recording a successful audit event', async () => {
+    mocks.restoreVersion.mockRejectedValueOnce(new ConflictError('Reload before restoring.'));
+    const expectedUpdatedAt = '2026-08-01T00:00:00+02:00';
+    const response = await POST({
+      request: new Request('http://localhost/api/admin/posts/post-1/versions', {
+        method: 'POST',
+        body: JSON.stringify({ versionId: 'version-1', expectedUpdatedAt })
+      }),
+      params: { id: 'post-1' }
+    } as any);
+    expect(mocks.restoreVersion).toHaveBeenCalledWith('post-1', 'version-1', expect.objectContaining({ expectedUpdatedAt }));
+    expect(response.status).toBe(409);
+    expect(mocks.recordAuditEvent).not.toHaveBeenCalled();
   });
 
   it('returns 404 when the selected version does not belong to the post', async () => {

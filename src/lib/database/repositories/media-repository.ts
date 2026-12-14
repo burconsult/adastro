@@ -255,7 +255,7 @@ export class MediaRepository {
   /**
    * Map database row to MediaAsset interface
    */
-  private async mapToMediaAsset(data: Database['public']['Tables']['media_assets']['Row']): Promise<MediaAsset> {
+  async mapToMediaAsset(data: Database['public']['Tables']['media_assets']['Row']): Promise<MediaAsset> {
     const storagePath = typeof data.storage_path === 'string' ? data.storage_path : '';
     const isDirectPath = storagePath.startsWith('/') || storagePath.startsWith('http://') || storagePath.startsWith('https://');
     let url = storagePath;

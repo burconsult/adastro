@@ -2,6 +2,8 @@ import type { APIRoute } from 'astro';
 import { requireAuthor } from '@/lib/auth/auth-helpers';
 import { PageRepository } from '@/lib/database/repositories/page-repository';
 import { NotFoundError } from '@/lib/database/connection';
+import { parseExpectedUpdatedAt } from '@/lib/pages/sections';
+import { pageWriteError } from '@/lib/pages/write';
 import { recordAuditEvent } from '@/lib/audit';
 
 const canAccessPage = async (pageRepo: PageRepository, pageId: string, user: Awaited<ReturnType<typeof requireAuthor>>) => {
@@ -97,7 +99,8 @@ export const POST: APIRoute = async ({ params, request }) => {
 
     const restored = await pageRepo.restoreVersion(id, versionId, {
       actorAuthorId: user.authorId ?? null,
-      preserveAuthorId: user.role === 'author'
+      preserveAuthorId: user.role === 'author',
+      expectedUpdatedAt: parseExpectedUpdatedAt(data.expectedUpdatedAt) ?? access.page?.updatedAt?.toISOString()
     });
     await recordAuditEvent({
       actor: user,
@@ -114,6 +117,8 @@ export const POST: APIRoute = async ({ params, request }) => {
   } catch (error) {
     const notFound = error instanceof NotFoundError;
     if (!notFound) {
+      const response = pageWriteError(error);
+      if (response) return response;
       console.error('Error restoring page version:', error);
     }
     return new Response(JSON.stringify({
