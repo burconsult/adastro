@@ -11,6 +11,7 @@ All notable changes to AdAstro are documented in this file.
 - Scheduled updates for published posts. Editors can load, replace or cancel one pending update while readers see the current version.
 
 ### Changed
+- The editor and MCP now use `default`, `home`, `blog` and `landing`. Migration `014` converts pages and saved versions using the retired `content` template.
 - Admin and MCP page saves now commit the page, ordered sections and version history together. Reordering keeps section IDs stable. A stale edit or restore can be rejected before overwriting newer work.
 - MCP lists, lookups and creates support locales. Slug lookups and new content use the site default when the locale is omitted. Updates can check the target language and the last saved timestamp.
 - Public archives and search paginate in the database using the configured page size. The sitemap reads published content in batches for each locale.
@@ -26,7 +27,7 @@ All notable changes to AdAstro are documented in this file.
 - Partial MCP post updates preserve omitted EditorJS blocks, excerpt, SEO metadata and media links.
 
 ### Migration Notes
-- Existing sites current through 1.6 must apply `infra/supabase/migrations/012_atomic_page_saves.sql` and then `infra/supabase/migrations/013_scheduled_post_revisions.sql` before deployment.
+- Existing sites current through 1.6 must apply `012_atomic_page_saves.sql`, `013_scheduled_post_revisions.sql` and `014_retire_content_template.sql` from `infra/supabase/migrations/` in order before deployment.
 - Fresh sites use the updated `infra/supabase/migrations/000_core.sql`. See [upgrade checks](INSTALLATION.md#upgrading-an-existing-site).
 
 ## 1.6.0 "Multiverse" - 2026-08-04

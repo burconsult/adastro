@@ -2,7 +2,6 @@
 
 import { ensureDockerRunning, ensureSupabaseRunning, queryLocalPostgres } from './lib.mjs';
 
-const REQUIRED_SYSTEM_SLUGS = ['home', 'about', 'contact'];
 const REQUIRED_NAV_LINKS = ['/about', '/contact'];
 const ALLOWED_PATH_PREFIXES = [
   '/admin',
@@ -188,7 +187,8 @@ function main() {
   assert(activeLocales.includes(defaultLocale), `Default locale "${defaultLocale}" is missing from content.locales.`);
   assert(activeLocales.length > 0, 'Expected at least one active locale in content.locales.');
 
-  const requiredSlugs = [...new Set([...REQUIRED_SYSTEM_SLUGS, articleBasePath])];
+  const requiredTemplates = { home: 'home', about: 'landing', contact: 'landing', [articleBasePath]: 'blog' };
+  const requiredSlugs = Object.keys(requiredTemplates);
   const requiredSlugsSql = requiredSlugs.map((slug) => quoteSql(slug)).join(',');
 
   const pages = queryJson(`
@@ -198,6 +198,7 @@ function main() {
           'id', id::text,
           'slug', slug,
           'locale', locale,
+          'template', template,
           'status', status
         )
         ORDER BY slug
@@ -209,11 +210,12 @@ function main() {
       AND locale = ${quoteSql(defaultLocale)};
   `) || [];
 
-  const pageSlugStatus = new Map(pages.map((page) => [page.slug, page.status]));
-  for (const slug of requiredSlugs) {
-    const status = pageSlugStatus.get(slug);
-    assert(Boolean(status), `Missing required page slug: ${slug}`);
-    assert(status === 'published', `Required page is not published: ${slug}`);
+  const pagesBySlug = new Map(pages.map((page) => [page.slug, page]));
+  for (const [slug, expected] of Object.entries(requiredTemplates)) {
+    const page = pagesBySlug.get(slug);
+    assert(Boolean(page), `Missing required page slug: ${slug}`);
+    assert(page.status === 'published', `Required page is not published: ${slug}`);
+    assert(page.template === expected, `Expected template "${expected}" for "${slug}", found "${page.template}".`);
   }
 
   const publishedPosts = queryJson(`

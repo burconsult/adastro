@@ -76,7 +76,8 @@
       "infra/supabase/migrations/010_scheduled_publishing.sql",
       "infra/supabase/migrations/011_editorial_audit_trail.sql",
       "infra/supabase/migrations/012_atomic_page_saves.sql",
-      "infra/supabase/migrations/013_scheduled_post_revisions.sql"
+      "infra/supabase/migrations/013_scheduled_post_revisions.sql",
+      "infra/supabase/migrations/014_retire_content_template.sql"
     ],
     "setupRuntime": "src/lib/setup/runtime.ts",
     "dataAccess": "src/lib/database/repositories",

@@ -45,6 +45,16 @@ describe('admin page writes', () => {
     );
   });
 
+  it('rejects the retired content template before creating a page', async () => {
+    const response = await POST(context({
+      title: 'About', slug: 'about', template: 'content', sections: [{ type: 'hero' }]
+    }, 'POST'));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: expect.stringMatching(/page template/i) });
+    expect(mocks.createWithSections).not.toHaveBeenCalled();
+    expect(mocks.recordAuditEvent).not.toHaveBeenCalled();
+  });
+
   it.each([
     { sections: null },
     { sections: [{ type: 'made_up' }] },

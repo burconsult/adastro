@@ -36,7 +36,7 @@ For Netlify or other providers, the app can build against either hosted adapter:
 - `netlify.toml` mirrors the static header policy that `vercel.json` already defines for Vercel.
 - Netlify-specific tuning keeps shared HTML on Durable Cache, allowlists Supabase-hosted remote images for `/.netlify/images`, and skips preview builds for docs/tests/local-only changes.
 
-**Upgrading from 1.6?** Apply the [two database migrations](INSTALLATION.md#upgrading-an-existing-site) before deploying. A fresh installation uses the consolidated core schema.
+**Upgrading from 1.6?** Apply the [three database migrations](INSTALLATION.md#upgrading-an-existing-site) before deploying. A fresh installation uses the consolidated core schema.
 
 ## Setup Wizard
 - Open `/setup` to run the in-app **AdAstro - The Lightspeed CMS** setup wizard.

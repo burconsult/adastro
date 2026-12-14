@@ -37,6 +37,7 @@ Path:
 - `infra/supabase/migrations/011_editorial_audit_trail.sql`
 - `infra/supabase/migrations/012_atomic_page_saves.sql`
 - `infra/supabase/migrations/013_scheduled_post_revisions.sql`
+- `infra/supabase/migrations/014_retire_content_template.sql`
 
 Migration notes:
 - `001_content_locales.sql` upgrades pre-locale installs by adding `posts.locale`/`pages.locale` and locale-scoped uniqueness (`UNIQUE(locale, slug)`).
@@ -48,6 +49,7 @@ Migration notes:
 - `011_editorial_audit_trail.sql` adds an immutable admin-readable audit ledger, explicit grants, cursor indexes, and a bounded service-role retention worker.
 - `012_atomic_page_saves.sql` requires the version allocator from `008`. The service-only `save_page_with_sections` function locks the target, checks the expected author and timestamp when supplied, and writes the page, sections and snapshot in one transaction. Omitting sections retains them. An empty array clears them.
 - `013_scheduled_post_revisions.sql` adds `scheduled_post_revisions` with service-only access and registers `adastro-publish-scheduled-revisions` every minute. It depends on versioning, Supabase Cron and the audit ledger from `008`, `010` and `011`.
+- `014_retire_content_template.sql` replaces `content` in pages and version snapshots with `default` for body-only pages or `home`, `blog` or `landing` for section layouts based on the slug. It leaves all other templates and section rows alone and is safe to rerun.
 
 ### 3) Demo Data (optional)
 
@@ -130,8 +132,8 @@ Fresh install:
 
 Existing install upgrade:
 
-1. Review pending core upgrades through `013` in numeric order. The Norwegian bootstrap migrations apply only to sites using that content path.
-2. On a site already current through `011`, run `012`, then `013`, before deploying the updated app. See [upgrade checks](../INSTALLATION.md#upgrading-an-existing-site).
+1. Review pending core upgrades through `014` in numeric order. The Norwegian bootstrap migrations apply only to sites using that content path.
+2. On a site already current through `011`, run `012`, `013` and `014` in order before deploying the updated app. See [upgrade checks](../INSTALLATION.md#upgrading-an-existing-site).
 3. Confirm the database jobs and a page save and restore. Skip the demo seed when retaining existing site content and settings.
 
 ## Safety / Idempotency Notes

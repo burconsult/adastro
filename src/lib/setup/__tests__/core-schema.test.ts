@@ -25,7 +25,7 @@ describe('editorial schema readiness', () => {
     lookup.mockReturnValue({ error: null });
     rpc.mockResolvedValue({ error: { message: 'private database details' } });
     const result = await probeCoreSchema();
-    expect(result).toMatchObject({ ready: false, action: expect.stringContaining('013') });
+    expect(result).toMatchObject({ ready: false, action: expect.stringContaining('014') });
     expect(result.detail).not.toContain('private');
   });
 });

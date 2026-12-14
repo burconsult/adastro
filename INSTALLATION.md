@@ -242,6 +242,7 @@ For a site current through `011_editorial_audit_trail.sql` (1.6), run these file
 
 1. [012_atomic_page_saves.sql](infra/supabase/migrations/012_atomic_page_saves.sql) installs the service-only page save function. Page creates, edits and restores require it. A failed write rolls back the page, its sections and the history entry together.
 2. [013_scheduled_post_revisions.sql](infra/supabase/migrations/013_scheduled_post_revisions.sql) adds private scheduled revisions for live posts and a one-minute Supabase Cron worker.
+3. [014_retire_content_template.sql](infra/supabase/migrations/014_retire_content_template.sql) converts the old `content` template on pages and saved versions. Pages without sections use `default`. Section layouts use `home` for the homepage, `blog` for the article archive and `landing` elsewhere. Section order, page bodies and URLs stay the same. Update any clients sending `content` before using the new API.
 
 For older versions, check the [SQL layout and upgrade notes](docs/database-sql-layout.md) for earlier pending migrations. Keep the existing data and skip the demo seed and development reset commands.
 

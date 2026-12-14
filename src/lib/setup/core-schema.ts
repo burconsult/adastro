@@ -25,7 +25,7 @@ export async function probeCoreSchema() {
     ready: problems.length === 0,
     detail: problems.length ? problems.join('. ') + '.' : 'Core tables and helper functions are available.',
     action: problems.length
-      ? 'Run Core Schema SQL for a fresh install. On an existing site apply pending numbered migrations through 013.'
+      ? 'Run Core Schema SQL for a fresh install. On an existing site apply pending numbered migrations through 014.'
       : undefined
   };
 }
