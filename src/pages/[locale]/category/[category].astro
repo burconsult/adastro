@@ -1,5 +1,6 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
+import ArchivePagination from "@/components/ArchivePagination.astro";
 import BlogPostGrid from "@/components/BlogPostGrid.astro";
 import { getCategoriesWithPosts, getLocalizedCategoryBySlug, getPostsByCategory } from "@/lib/database/index.js";
 import { getSiteContentPreferences, getSiteContentRouting, getSiteLocaleConfig } from "@/lib/site-config";
@@ -23,7 +24,14 @@ if (!category) {
 }
 
 const contentPreferences = await getSiteContentPreferences();
-const posts = await getPostsByCategory(category.slug, contentPreferences.postsPerPage, 0, locale);
+const archive = await getPublishedPostPage({
+  locale,
+  categoryId: category.id,
+  perPage: contentPreferences.postsPerPage,
+  page: Astro.url.searchParams.get('page')
+});
+if (!archive) return new Response(null, { status: 404 });
+const { posts, total, pagination } = archive;
 const contentRouting = await getSiteContentRouting();
 const articlesIndexPath = buildArticlesIndexPath({
   basePath: contentRouting.articleBasePath,
@@ -55,7 +63,7 @@ const pageDescription = category.description
           {category.description && <p class="text-base sm:text-lg">{category.description}</p>}
           {!category.description && <p class="text-base sm:text-lg">{pageDescription}</p>}
           <p class="text-sm font-medium text-primary">
-            {posts.length} {posts.length === 1
+            {total} {total === 1
               ? t(localeMessages, 'core.category.postSingular', 'post')
               : t(localeMessages, 'core.category.postPlural', 'posts')}
           </p>
@@ -71,6 +79,7 @@ const pageDescription = category.description
             showTags={true}
             showCategories={false}
           />
+          <ArchivePagination pagination={pagination} />
         </main>
 
         <aside class="space-y-6">

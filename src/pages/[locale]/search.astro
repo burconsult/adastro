@@ -1,8 +1,9 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
+import ArchivePagination from "@/components/ArchivePagination.astro";
 import BlogPostGrid from "@/components/BlogPostGrid.astro";
-import { getPublishedPosts } from "@/lib/database";
-import { getSiteContentRouting, getSiteLocaleConfig } from "@/lib/site-config";
+import { getPublishedPostPage, normalizeSearchQuery } from "@/lib/database";
+import { getSiteContentPreferences, getSiteContentRouting, getSiteLocaleConfig } from "@/lib/site-config";
 import { buildArticlePostPath } from "@/lib/routing/articles";
 import { normalizeLocaleCode } from "@/lib/i18n/locales";
 import { getLocaleMessages, t } from "@/lib/i18n/runtime";
@@ -16,30 +17,31 @@ if (!localeConfig.locales.includes(locale) || rawLocale !== locale) {
 }
 const localeMessages = getLocaleMessages(locale);
 
-const rawQuery = Astro.url.searchParams.get('q') || '';
-const query = rawQuery.trim();
-const normalizedQuery = query.toLowerCase();
+const query = normalizeSearchQuery(Astro.url.searchParams.get('q'));
 const contentRouting = await getSiteContentRouting();
-const allPosts = await getPublishedPosts(undefined, undefined, locale);
-const results = normalizedQuery.length >= 2
-  ? allPosts.filter((post) => {
-      const haystack = `${post.title} ${post.excerpt || ''} ${post.content || ''}`
-        .replace(/<[^>]*>/g, ' ')
-        .toLowerCase();
-      return haystack.includes(normalizedQuery);
-    })
-  : [];
-
-const canonicalPath = query.length > 0
-  ? `/${locale}/search?q=${encodeURIComponent(query)}`
-  : `/${locale}/search`;
+const { postsPerPage } = await getSiteContentPreferences();
+const archive = await getPublishedPostPage({
+  locale,
+  perPage: postsPerPage,
+  page: Astro.url.searchParams.get('page'),
+  search: query
+});
+if (!archive) return new Response(null, { status: 404 });
+const { posts: results, total, pagination } = archive;
+const searchHref = (page: number) => {
+  const params = new URLSearchParams();
+  if (query) params.set('q', query);
+  if (page > 1) params.set('page', String(page));
+  return `/${locale}/search${params.size ? '?' + params.toString() : ''}`;
+};
+const canonicalPath = searchHref(pagination.currentPage);
 const siteUrl = resolveSiteUrl(Astro.request, Astro.site?.toString());
 const canonicalUrl = new URL(canonicalPath, siteUrl).toString();
 const pageTitle = query
   ? `${t(localeMessages, 'core.search.pageTitlePrefix', 'Search')}: ${query}`
   : t(localeMessages, 'core.search.title', 'Search');
 const pageDescription = query
-  ? `${t(localeMessages, 'core.search.pageDescriptionPrefix', 'Search results for')} "${query}" (${allPosts.length.toLocaleString()} ${t(localeMessages, 'core.search.results', 'results')}).`
+  ? `${t(localeMessages, 'core.search.pageDescriptionPrefix', 'Search results for')} "${query}" (${total.toLocaleString()} ${t(localeMessages, 'core.search.results', 'results')}).`
   : t(localeMessages, 'core.search.pageDescriptionNoQuery', 'Search published articles.');
 
 const searchStructuredData = query
@@ -50,10 +52,10 @@ const searchStructuredData = query
       url: canonicalUrl,
       mainEntity: {
         '@type': 'ItemList',
-        numberOfItems: results.length,
+        numberOfItems: total,
         itemListElement: results.slice(0, 10).map((post, index) => ({
           '@type': 'ListItem',
-          position: index + 1,
+          position: (pagination.currentPage - 1) * postsPerPage + index + 1,
           name: post.title,
           url: new URL(
             buildArticlePostPath(post.slug, post.publishedAt || post.createdAt, {
@@ -71,7 +73,7 @@ const searchStructuredData = query
 
 <BaseLayout title={pageTitle} description={pageDescription} canonicalUrl={canonicalUrl}>
   {searchStructuredData && (
-    <script type="application/ld+json" set:html={JSON.stringify(searchStructuredData)}></script>
+    <script type="application/ld+json" set:html={JSON.stringify(searchStructuredData).replace(/</g, '\\u003c')}></script>
   )}
 
   <section class="mx-auto max-w-6xl px-5 py-12 sm:px-7 sm:py-16 lg:px-8">
@@ -79,7 +81,7 @@ const searchStructuredData = query
       <h1 class="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">{t(localeMessages, 'core.search.title', 'Search')}</h1>
       {query ? (
         <p class="text-sm text-muted-foreground">
-          {results.length.toLocaleString()} {results.length === 1
+          {total.toLocaleString()} {total === 1
             ? t(localeMessages, 'core.search.result', 'result')
             : t(localeMessages, 'core.search.results', 'results')} for
           <span class="font-medium text-foreground"> "{query}"</span>
@@ -110,5 +112,6 @@ const searchStructuredData = query
         showCategories={true}
       />
     )}
+    <ArchivePagination pagination={pagination} pageHref={searchHref} />
   </section>
 </BaseLayout>

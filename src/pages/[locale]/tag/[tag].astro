@@ -1,7 +1,8 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
+import ArchivePagination from "@/components/ArchivePagination.astro";
 import BlogPostGrid from "@/components/BlogPostGrid.astro";
-import { getLocalizedTagBySlug, getPostsByTag, getTagsWithPosts } from "@/lib/database/index.js";
+import { getLocalizedTagBySlug, getPublishedPostPage, getTagsWithPosts } from "@/lib/database/index.js";
 import { getSiteContentPreferences, getSiteContentRouting, getSiteLocaleConfig } from "@/lib/site-config";
 import { buildArticlesIndexPath } from "@/lib/routing/articles";
 import { buildLocalizedPath, normalizeLocaleCode } from "@/lib/i18n/locales";
@@ -23,7 +24,14 @@ if (!tag) {
 }
 
 const contentPreferences = await getSiteContentPreferences();
-const posts = await getPostsByTag(tag.slug, contentPreferences.postsPerPage, 0, locale);
+const archive = await getPublishedPostPage({
+  locale,
+  tagId: tag.id,
+  perPage: contentPreferences.postsPerPage,
+  page: Astro.url.searchParams.get('page')
+});
+if (!archive) return new Response(null, { status: 404 });
+const { posts, total, pagination } = archive;
 const contentRouting = await getSiteContentRouting();
 const articlesIndexPath = buildArticlesIndexPath({
   basePath: contentRouting.articleBasePath,
@@ -54,7 +62,7 @@ const pageDescription = `${t(localeMessages, 'core.tag.descriptionPrefix', 'Post
         <div class="space-y-2 text-muted-foreground">
           <p class="text-base sm:text-lg">{pageDescription}</p>
           <p class="text-sm font-medium text-primary">
-            {posts.length} {posts.length === 1
+            {total} {total === 1
               ? t(localeMessages, 'core.tag.postSingular', 'post')
               : t(localeMessages, 'core.tag.postPlural', 'posts')}
           </p>
@@ -70,6 +78,7 @@ const pageDescription = `${t(localeMessages, 'core.tag.descriptionPrefix', 'Post
             showTags={false}
             showCategories={true}
           />
+          <ArchivePagination pagination={pagination} />
         </main>
 
         <aside class="space-y-6">

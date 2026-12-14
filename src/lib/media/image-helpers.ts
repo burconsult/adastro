@@ -1,7 +1,23 @@
 import type { MediaAsset } from '../types/index.js';
 import { cdnManager } from '../services/cdn-manager.js';
 
-export const MEDIA_BREAKPOINTS = [320, 640, 960, 1280, 1600];
+// Vercel rounds widths to its supported sizes. Keep descriptors consistent with the actual images.
+export const MEDIA_BREAKPOINTS = cdnManager.supportsExplicitFormatSelection()
+  ? [320, 640, 960, 1280, 1600]
+  : [640, 750, 1080, 1200, 1920];
+
+// Hosted optimizers allow local assets and Supabase storage. Preserve arbitrary
+// external section URLs and animated/vector assets without proxying them.
+export function canTransformImage(src: string): boolean {
+  if (/\.(?:svg|gif)(?:[?#]|$)/i.test(src)) return false;
+  if (/^\/(?![\/\\])/.test(src)) return true;
+  try {
+    const url = new URL(src);
+    return url.protocol === 'https:' && url.hostname.endsWith('.supabase.co');
+  } catch {
+    return false;
+  }
+}
 
 export interface ResponsiveSourceSet {
   format: 'avif' | 'webp' | 'jpeg';
