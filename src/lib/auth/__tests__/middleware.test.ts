@@ -1,3 +1,4 @@
+import type { Session } from '@supabase/supabase-js';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { authService } from '../auth-helpers.js';
 
@@ -9,6 +10,16 @@ vi.mock('../auth-helpers.js', () => ({
   },
 }));
 
+function createSession(role: 'admin' | 'reader'): Session {
+  return {
+    access_token: 'token', refresh_token: 'refresh', expires_in: 3600, token_type: 'bearer',
+    user: {
+      id: '123', aud: 'authenticated', app_metadata: { role }, user_metadata: {},
+      created_at: '2023-01-01T00:00:00Z'
+    }
+  };
+}
+
 describe('Admin Route Protection Logic', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -16,7 +27,7 @@ describe('Admin Route Protection Logic', () => {
 
   describe('Authentication checks', () => {
     it('should validate admin session correctly', async () => {
-      const mockSession = { access_token: 'token', expires_in: 3600 };
+      const mockSession = createSession('admin');
       const mockUser = {
         id: '123',
         email: 'admin@example.com',
@@ -44,11 +55,11 @@ describe('Admin Route Protection Logic', () => {
     });
 
     it('should detect non-admin user', async () => {
-      const mockSession = { access_token: 'token', expires_in: 3600 };
+      const mockSession = createSession('reader');
       const mockUser = {
         id: '123',
         email: 'user@example.com',
-        role: 'user',
+        role: 'reader',
         emailConfirmed: true,
         createdAt: new Date(),
       };

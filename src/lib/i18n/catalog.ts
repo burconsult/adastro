@@ -53,7 +53,9 @@ const isLocaleMetaKey = (key: string) => key.startsWith(LOCALE_META_PREFIX);
 
 const sanitizeMessages = (value: Record<string, unknown>): MessageDictionary => (
   Object.fromEntries(
-    Object.entries(value).filter(([key, rawValue]) => !isLocaleMetaKey(key) && typeof rawValue === 'string')
+    Object.entries(value).filter((entry): entry is [string, string] => (
+      !isLocaleMetaKey(entry[0]) && typeof entry[1] === 'string'
+    ))
   )
 );
 

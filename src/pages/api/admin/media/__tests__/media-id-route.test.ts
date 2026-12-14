@@ -14,10 +14,10 @@ vi.mock('@/lib/auth/auth-helpers', () => ({
 }));
 
 vi.mock('@/lib/database/repositories/media-repository', () => ({
-  MediaRepository: vi.fn().mockImplementation(() => ({
-    findById: mocks.findById,
-    update: mocks.update
-  }))
+  MediaRepository: vi.fn(class {
+    findById = mocks.findById;
+    update = mocks.update;
+  })
 }));
 
 vi.mock('@/lib/services/media-manager.js', () => ({

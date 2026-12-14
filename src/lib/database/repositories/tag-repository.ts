@@ -8,6 +8,12 @@ type TagRow = Database['public']['Tables']['tags']['Row'];
 type CreateTagData = Database['public']['Tables']['tags']['Insert'];
 type UpdateTagData = Database['public']['Tables']['tags']['Update'];
 
+type TagWithCount = Tag & { postCount: number };
+
+function compareUsage(a: TagWithCount, b: TagWithCount) {
+  return b.postCount - a.postCount || a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+}
+
 export interface CreateTag {
   name: string;
   slug: string;
@@ -109,11 +115,7 @@ export class TagRepository extends BaseRepository<Tag, CreateTag, UpdateTag> {
           .select('*')
           .single();
 
-        if (result.data) {
-          result.data = this.mapFromDatabase(result.data);
-        }
-
-        return result;
+        return { data: result.data ? this.mapFromDatabase(result.data) : null, error: result.error };
       },
       'update tags'
     );
@@ -128,11 +130,7 @@ export class TagRepository extends BaseRepository<Tag, CreateTag, UpdateTag> {
           .eq('slug', slug)
           .single();
         
-        if (result.data) {
-          result.data = this.mapFromDatabase(result.data);
-        }
-        
-        return result;
+        return { data: result.data ? this.mapFromDatabase(result.data) : null, error: result.error };
       },
       'findBySlug tags'
     );
@@ -157,11 +155,7 @@ export class TagRepository extends BaseRepository<Tag, CreateTag, UpdateTag> {
           .in('slug', slugs)
           .order('name');
         
-        if (result.data) {
-          result.data = result.data.map(row => this.mapFromDatabase(row));
-        }
-        
-        return result;
+        return { data: result.data?.map(row => this.mapFromDatabase(row)) ?? null, error: result.error };
       },
       'findBySlugs tags'
     );
@@ -180,94 +174,61 @@ export class TagRepository extends BaseRepository<Tag, CreateTag, UpdateTag> {
           .range(offset, offset + limit - 1)
           .order('name');
         
-        if (result.data) {
-          result.data = result.data.map((row: any) => this.mapFromDatabase(row));
-        }
-        
-        return result;
+        return { data: result.data?.map(row => this.mapFromDatabase(row)) ?? null, error: result.error };
       },
       'search tags'
     );
   }
 
-  async findMostUsed(limit = 20): Promise<Array<Tag & { postCount: number }>> {
-    return this.db.executeArrayQuery(
-      async (client) => {
-        const result = await client
-          .from('tags')
-          .select(`
-            *,
-            post_tags!inner(count)
-          `)
-          .limit(limit)
-          .order('post_tags.count', { ascending: false });
-        
-        if (result.data) {
-          result.data = result.data.map((row: any) => ({
-            ...this.mapFromDatabase(row),
-            postCount: Array.isArray(row.post_tags)
-              ? Number(row.post_tags[0]?.count) || 0
-              : 0
-          }));
-        }
-        
-        return result;
-      },
-      'findMostUsed tags'
+  private async forEachUsagePage(visit: (tags: TagWithCount[]) => void): Promise<void> {
+    await this.forEachPage(
+      'tag usage',
+      (client, options) => client.from('tags').select('*, post_tags(count)', options),
+      rows => visit(rows.map(row => ({
+        ...this.mapFromDatabase(row),
+        postCount: Number(row.post_tags[0]?.count) || 0
+      })))
     );
   }
 
-  // Get tag statistics
+  async findMostUsed(limit = 20): Promise<TagWithCount[]> {
+    if (limit <= 0) return [];
+    // Ordering by the count of a to-many relation isn't supported. Keep
+    // only the best candidates from each page and break ties consistently.
+    let top: TagWithCount[] = [];
+    await this.forEachUsagePage(tags => {
+      top = top.concat(tags.filter(tag => tag.postCount > 0)).sort(compareUsage).slice(0, limit);
+    });
+    return top;
+  }
+
   async getTagStats(): Promise<{
     totalTags: number;
     usedTags: number;
     unusedTags: number;
     averagePostsPerTag: number;
-    mostUsedTag?: Tag & { postCount: number };
+    mostUsedTag?: TagWithCount;
   }> {
-    return this.db.executeQuery(
-      async (client) => {
-        // Get total count
-        const totalResult = await client
-          .from('tags')
-          .select('*', { count: 'exact', head: true });
-
-        // Get tags with post counts
-        const statsResult = await client
-          .from('tags')
-          .select(`
-            *,
-            post_tags(count)
-          `)
-          .order('name');
-
-        const totalTags = totalResult.count || 0;
-        const tagsWithStats = statsResult.data?.map((row: any) => ({
-          ...this.mapFromDatabase(row),
-          postCount: row.post_tags?.length || 0
-        })) || [];
-
-        const usedTags = tagsWithStats.filter(tag => tag.postCount > 0).length;
-        const unusedTags = totalTags - usedTags;
-        const totalPosts = tagsWithStats.reduce((sum, tag) => sum + tag.postCount, 0);
-        const averagePostsPerTag = usedTags > 0 ? totalPosts / usedTags : 0;
-        const mostUsedTag = tagsWithStats.reduce((max, tag) => 
-          tag.postCount > (max?.postCount || 0) ? tag : max, 
-          undefined as (Tag & { postCount: number }) | undefined
-        );
-
-        return {
-          data: {
-            totalTags,
-            usedTags,
-            unusedTags,
-            averagePostsPerTag: Math.round(averagePostsPerTag * 100) / 100,
-            mostUsedTag
-          }
-        };
-      },
-      'getTagStats'
-    );
+    let totalTags = 0;
+    let usedTags = 0;
+    let totalPosts = 0;
+    let mostUsedTag: TagWithCount | undefined;
+    await this.forEachUsagePage(tags => {
+      totalTags += tags.length;
+      for (const tag of tags) {
+        if (!tag.postCount) continue;
+        usedTags++;
+        totalPosts += tag.postCount;
+        if (!mostUsedTag || compareUsage(tag, mostUsedTag) < 0) mostUsedTag = tag;
+      }
+    });
+    return {
+      totalTags,
+      usedTags,
+      unusedTags: totalTags - usedTags,
+      averagePostsPerTag: usedTags ? Math.round((totalPosts / usedTags) * 100) / 100 : 0,
+      mostUsedTag
+    };
   }
 
   // Bulk operations
@@ -407,22 +368,20 @@ export class TagRepository extends BaseRepository<Tag, CreateTag, UpdateTag> {
   async findUnused(limit = 50, offset = 0): Promise<Tag[]> {
     return this.db.executeArrayQuery(
       async (client) => {
-        const result = await client
+        // Apply the anti-join before pagination so a page of used tags
+        // cannot hide unused tags further down the list.
+        const { data, error } = await client
           .from('tags')
-          .select(`
-            *,
-            post_tags(count)
-          `)
-          .range(offset, offset + limit - 1)
-          .order('name');
-        
-        if (result.data) {
-          result.data = result.data
-            .filter((row: any) => !row.post_tags || row.post_tags.length === 0)
-            .map(row => this.mapFromDatabase(row));
-        }
-        
-        return result;
+          .select('*, post_tags()')
+          .is('post_tags', null)
+          .order('name')
+          .order('id')
+          .range(offset, offset + limit - 1);
+
+        return {
+          data: data?.map(row => ({ ...this.mapFromDatabase(row), postCount: 0 })) ?? null,
+          error
+        };
       },
       'findUnused tags'
     );
@@ -447,16 +406,13 @@ export class TagRepository extends BaseRepository<Tag, CreateTag, UpdateTag> {
           .range(offset, offset + limit - 1)
           .order('name');
         
-        if (result.data) {
-          result.data = result.data.map((row: any) => ({
-            ...this.mapFromDatabase(row),
-            postCount: Array.isArray(row.post_tags)
-              ? Number(row.post_tags[0]?.count) || 0
-              : 0
-          }));
-        }
-        
-        return result;
+        const data = result.data?.map(row => ({
+          ...this.mapFromDatabase(row),
+          postCount: Array.isArray(row.post_tags)
+            ? Number(row.post_tags[0]?.count) || 0
+            : 0
+        }));
+        return { data: data ?? null, error: result.error };
       },
       'findAllWithStats tags'
     );

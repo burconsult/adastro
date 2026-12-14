@@ -26,9 +26,9 @@ vi.mock('@/lib/themes/registry', () => ({
 }));
 
 vi.mock('@/lib/services/settings-service', () => ({
-  SettingsService: vi.fn().mockImplementation(() => ({
-    getSettings: mocks.getSettings
-  }))
+  SettingsService: vi.fn(class {
+    getSettings = mocks.getSettings;
+  })
 }));
 
 import { GET } from '../index';

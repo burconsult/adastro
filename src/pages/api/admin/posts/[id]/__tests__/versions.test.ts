@@ -18,11 +18,11 @@ vi.mock('@/lib/audit', () => ({
 }));
 
 vi.mock('@/lib/database/repositories/post-repository', () => ({
-  PostRepository: vi.fn().mockImplementation(() => ({
-    findByIdWithRelations: mocks.findByIdWithRelations,
-    findVersions: mocks.findVersions,
-    restoreVersion: mocks.restoreVersion
-  }))
+  PostRepository: vi.fn(class {
+    findByIdWithRelations = mocks.findByIdWithRelations;
+    findVersions = mocks.findVersions;
+    restoreVersion = mocks.restoreVersion;
+  })
 }));
 
 import { GET, POST } from '../versions.ts';

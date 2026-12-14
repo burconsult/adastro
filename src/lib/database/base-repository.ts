@@ -1,12 +1,23 @@
-import { DatabaseConnection, DatabaseError, NotFoundError } from './connection.js';
+import { DatabaseConnection, NotFoundError } from './connection.js';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '../supabase.js';
 
+type RepositoryTable = Exclude<keyof Database['public']['Tables'], 'post_categories' | 'post_tags'>;
+
+type PagedQuery<Row> = (
+  client: SupabaseClient<Database>,
+  options: { count?: 'exact' }
+) => {
+  order(column: 'id'): {
+    range(from: number, to: number): PromiseLike<{ data: Row[] | null; count: number | null; error: unknown }>;
+  };
+};
+
 export abstract class BaseRepository<T, CreateT, UpdateT> {
   protected db: DatabaseConnection;
-  protected tableName: string;
+  protected tableName: RepositoryTable;
 
-  constructor(tableName: string, useAdmin = false) {
+  constructor(tableName: RepositoryTable, useAdmin = false) {
     this.db = new DatabaseConnection(useAdmin);
     this.tableName = tableName;
   }
@@ -29,16 +40,12 @@ export abstract class BaseRepository<T, CreateT, UpdateT> {
     return this.db.executeQuery(
       async (client) => {
         const result = await client
-          .from(this.tableName as any)
+          .from(this.tableName)
           .insert(mappedData)
           .select()
           .single();
         
-        if (result.data) {
-          result.data = this.mapFromDatabase(result.data);
-        }
-        
-        return result;
+        return { data: result.data ? this.mapFromDatabase(result.data) : null, error: result.error };
       },
       `create ${this.tableName}`
     );
@@ -48,16 +55,12 @@ export abstract class BaseRepository<T, CreateT, UpdateT> {
     return this.db.executeOptionalQuery(
       async (client) => {
         const result = await client
-          .from(this.tableName as any)
+          .from(this.tableName)
           .select('*')
           .eq('id', id)
           .single();
         
-        if (result.data) {
-          result.data = this.mapFromDatabase(result.data);
-        }
-        
-        return result;
+        return { data: result.data ? this.mapFromDatabase(result.data) : null, error: result.error };
       },
       `findById ${this.tableName}`
     );
@@ -78,17 +81,13 @@ export abstract class BaseRepository<T, CreateT, UpdateT> {
     return this.db.executeQuery(
       async (client) => {
         const result = await client
-          .from(this.tableName as any)
+          .from(this.tableName)
           .update(mappedData)
           .eq('id', id)
           .select()
           .single();
         
-        if (result.data) {
-          result.data = this.mapFromDatabase(result.data);
-        }
-        
-        return result;
+        return { data: result.data ? this.mapFromDatabase(result.data) : null, error: result.error };
       },
       `update ${this.tableName}`
     );
@@ -98,7 +97,7 @@ export abstract class BaseRepository<T, CreateT, UpdateT> {
     await this.db.executeQuery(
       async (client) => {
         const result = await client
-          .from(this.tableName as any)
+          .from(this.tableName)
           .delete()
           .eq('id', id)
           .select()
@@ -114,16 +113,12 @@ export abstract class BaseRepository<T, CreateT, UpdateT> {
     return this.db.executeArrayQuery(
       async (client) => {
         const result = await client
-          .from(this.tableName as any)
+          .from(this.tableName)
           .select('*')
           .range(offset, offset + limit - 1)
           .order('created_at', { ascending: false });
         
-        if (result.data) {
-          result.data = result.data.map(row => this.mapFromDatabase(row));
-        }
-        
-        return result;
+        return { data: result.data?.map(row => this.mapFromDatabase(row)) ?? null, error: result.error };
       },
       `findAll ${this.tableName}`
     );
@@ -135,12 +130,53 @@ export abstract class BaseRepository<T, CreateT, UpdateT> {
 
   protected countRows(filter?: { column: string; value: string }): Promise<number> {
     return this.db.executeQuery<number>(async (client) => {
-      let query = client.from(this.tableName as any).select('*', { count: 'exact', head: true });
+      let query = client.from(this.tableName).select('*', { count: 'exact', head: true });
       if (filter) query = query.eq(filter.column, filter.value);
       const { count, error } = await query;
       // A HEAD response has no row data. Pass the count through as the result.
       return { data: count, error };
     }, `count ${this.tableName}`);
+  }
+
+  // A unique order prevents ties at page boundaries. Advance by the number
+  // actually received because the server may cap the requested page size.
+  protected async forEachPage<Row>(
+    operation: string,
+    query: PagedQuery<Row>,
+    visit: (rows: Row[]) => void
+  ): Promise<void> {
+    let offset = 0;
+    let total = Infinity;
+    while (offset < total) {
+      const page = await this.db.executeQuery(async (client) => {
+        const { data, count, error } = await query(client, offset === 0 ? { count: 'exact' } : {})
+          .order('id')
+          .range(offset, offset + 499);
+        return { data: { rows: data ?? [], count }, error };
+      }, operation);
+
+      if (!page.rows.length) break;
+      if (page.count !== null) total = page.count;
+      visit(page.rows);
+      offset += page.rows.length;
+    }
+  }
+
+  // PostgREST aggregation is not enabled on every installation. Select just
+  // the grouping column, keeping only accumulated counts between pages.
+  protected async countGroups<Row, Key extends string>(
+    operation: string,
+    query: PagedQuery<Row>,
+    keyOf: (row: Row) => Key | null
+  ): Promise<Map<Key, number>> {
+    const counts = new Map<Key, number>();
+    await this.forEachPage(operation, query, rows => {
+      for (const row of rows) {
+        const key = keyOf(row);
+        if (key !== null) counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+    });
+    return counts;
   }
 
   async exists(id: string): Promise<boolean> {

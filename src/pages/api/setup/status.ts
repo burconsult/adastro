@@ -1,7 +1,7 @@
 import { probeCoreSchema } from '@/lib/setup/core-schema';
 import type { APIRoute } from 'astro';
 import { isSupabaseAdminConfigured, supabaseAdmin } from '@/lib/supabase';
-import { getSiteContentRouting, getSiteLocaleConfig } from '@/lib/site-config';
+import { getDefaultSiteContentRouting, getDefaultSiteLocaleConfig, getSiteContentRouting, getSiteLocaleConfig } from '@/lib/site-config';
 import { getAvailableLocaleCodes, getCoreLocalePacks } from '@/lib/i18n/catalog';
 import { buildLocalizedPath, DEFAULT_LOCALE, ensureDefaultLocaleInList, normalizeLocaleCode, normalizeLocaleList } from '@/lib/i18n/locales';
 import { getStorageBucketConfig } from '@/lib/storage/buckets';
@@ -11,6 +11,7 @@ import {
   detectDeploymentTarget,
   detectRequestSiteUrl,
   getRuntimeEnv,
+  hasRequiredSetupEnv,
   isConfigured,
   normalizeBooleanSetting,
   normalizeDeploymentProvider,
@@ -61,8 +62,9 @@ type SetupStatusPayload = {
 
 const buildPayload = async (request: Request): Promise<SetupStatusPayload> => {
   const checks: SetupCheck[] = [];
-  const contentRouting = await getSiteContentRouting({ refresh: true });
-  const siteLocaleConfig = await getSiteLocaleConfig();
+  const configured = hasRequiredSetupEnv();
+  const contentRouting = configured ? await getSiteContentRouting({ refresh: true }) : getDefaultSiteContentRouting();
+  const siteLocaleConfig = configured ? await getSiteLocaleConfig() : getDefaultSiteLocaleConfig();
   const availableLocales = Object.keys(getCoreLocalePacks()).sort((a, b) => a.localeCompare(b));
   let setupCompleted = false;
   let defaultLocale = normalizeLocaleCode(siteLocaleConfig.defaultLocale, DEFAULT_LOCALE);

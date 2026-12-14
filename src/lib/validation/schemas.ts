@@ -113,14 +113,14 @@ export const blogPostSchema = z.object({
   featuredImage: mediaAssetSchema.optional(),
   audioAsset: mediaAssetSchema.optional(),
   seoMetadata: seoMetadataSchema.optional(),
-  customFields: z.record(z.any()).optional(),
+  customFields: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const pageSectionSchema = z.object({
   id: uuidSchema,
   pageId: uuidSchema,
   type: z.string().min(1).max(50),
-  content: z.record(z.any()),
+  content: z.record(z.string(), z.unknown()),
   orderIndex: z.number().int().nonnegative(),
   createdAt: z.date(),
   updatedAt: z.date(),
@@ -133,7 +133,7 @@ export const pageSchema = z.object({
   locale: localeSchema.default('en'),
   status: z.enum(['draft', 'published', 'archived']),
   template: z.string().min(1).max(50),
-  contentBlocks: z.record(z.any()).optional(),
+  contentBlocks: z.record(z.string(), z.unknown()).optional(),
   contentHtml: z.string().optional(),
   excerpt: z.string().max(500).optional(),
   author: authorSchema.optional(),

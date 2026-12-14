@@ -1,3 +1,4 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { BaseRepository } from '../base-repository.js';
 import { ValidationError, ConflictError } from '../connection.js';
 import { createAuthorSchema, updateAuthorSchema } from '../../validation/schemas.js';
@@ -6,6 +7,8 @@ import { generateSlug } from '../../utils/data-transform.js';
 import type { Database } from '../../supabase.js';
 
 type AuthorRow = Database['public']['Tables']['authors']['Row'];
+const PUBLIC_AUTHOR_COLUMNS = 'id,name,slug,bio,avatar_url,created_at,updated_at';
+type PublicAuthorRow = Omit<AuthorRow, 'email' | 'auth_user_id'>;
 type CreateAuthorData = Database['public']['Tables']['authors']['Insert'];
 type UpdateAuthorData = Database['public']['Tables']['authors']['Update'];
 
@@ -33,15 +36,14 @@ export class AuthorRepository extends BaseRepository<Author, CreateAuthor, Updat
     this.useAdmin = useAdmin;
   }
 
-  private selectColumns(): string {
-    return this.useAdmin
-      ? '*'
-      : 'id,name,slug,bio,avatar_url,created_at,updated_at';
+  private selectAuthors(client: SupabaseClient<Database>) {
+    const authors = client.from('authors');
+    return this.useAdmin ? authors.select('*') : authors.select(PUBLIC_AUTHOR_COLUMNS);
   }
 
-  mapFromDatabase(row: AuthorRow): Author {
-    const emailValue = (row as any).email;
-    const slugValue = (row as any).slug;
+  mapFromDatabase(row: AuthorRow | PublicAuthorRow): Author {
+    const emailValue = 'email' in row ? row.email : undefined;
+    const slugValue = row.slug;
     const fallbackSlugSource = typeof emailValue === 'string'
       ? emailValue.split('@')[0]
       : row.name;
@@ -69,7 +71,7 @@ export class AuthorRepository extends BaseRepository<Author, CreateAuthor, Updat
   }
 
   mapToDatabase(data: CreateAuthor | UpdateAuthor): CreateAuthorData | UpdateAuthorData {
-    const mapped: any = {};
+    const mapped: UpdateAuthorData = {};
     
     if ('name' in data && data.name !== undefined) mapped.name = data.name;
     if ('email' in data && data.email !== undefined) mapped.email = data.email;
@@ -131,11 +133,7 @@ export class AuthorRepository extends BaseRepository<Author, CreateAuthor, Updat
           .eq('email', email)
           .single();
         
-        if (result.data) {
-          result.data = this.mapFromDatabase(result.data);
-        }
-        
-        return result;
+        return { data: result.data ? this.mapFromDatabase(result.data) : null, error: result.error };
       },
       'findByEmail authors'
     );
@@ -144,17 +142,11 @@ export class AuthorRepository extends BaseRepository<Author, CreateAuthor, Updat
   async findByAuthUserId(authUserId: string): Promise<Author | null> {
     return this.db.executeOptionalQuery(
       async (client) => {
-        const result = await client
-          .from('authors')
-          .select(this.selectColumns())
+        const result = await this.selectAuthors(client)
           .eq('auth_user_id', authUserId)
           .single();
 
-        if (result.data) {
-          result.data = this.mapFromDatabase(result.data);
-        }
-
-        return result;
+        return { data: result.data ? this.mapFromDatabase(result.data) : null, error: result.error };
       },
       'findByAuthUserId authors'
     );
@@ -163,17 +155,11 @@ export class AuthorRepository extends BaseRepository<Author, CreateAuthor, Updat
   async findBySlug(slug: string): Promise<Author | null> {
     return this.db.executeOptionalQuery(
       async (client) => {
-        const result = await client
-          .from('authors')
-          .select(this.selectColumns())
+        const result = await this.selectAuthors(client)
           .eq('slug', slug)
           .single();
 
-        if (result.data) {
-          result.data = this.mapFromDatabase(result.data);
-        }
-
-        return result;
+        return { data: result.data ? this.mapFromDatabase(result.data) : null, error: result.error };
       },
       'findBySlug authors'
     );
@@ -195,18 +181,12 @@ export class AuthorRepository extends BaseRepository<Author, CreateAuthor, Updat
           searchQuery += `,email.ilike.%${query}%`;
         }
 
-        const result = await client
-          .from('authors')
-          .select(this.selectColumns())
+        const result = await this.selectAuthors(client)
           .or(searchQuery)
           .range(offset, offset + limit - 1)
           .order('name');
         
-        if (result.data) {
-          result.data = result.data.map(row => this.mapFromDatabase(row));
-        }
-        
-        return result;
+        return { data: result.data?.map(row => this.mapFromDatabase(row)) ?? null, error: result.error };
       },
       'search authors'
     );
@@ -215,17 +195,11 @@ export class AuthorRepository extends BaseRepository<Author, CreateAuthor, Updat
   async findById(id: string): Promise<Author | null> {
     return this.db.executeOptionalQuery(
       async (client) => {
-        const result = await client
-          .from('authors')
-          .select(this.selectColumns())
+        const result = await this.selectAuthors(client)
           .eq('id', id)
           .single();
 
-        if (result.data) {
-          result.data = this.mapFromDatabase(result.data);
-        }
-
-        return result;
+        return { data: result.data ? this.mapFromDatabase(result.data) : null, error: result.error };
       },
       'findById authors'
     );
@@ -234,17 +208,11 @@ export class AuthorRepository extends BaseRepository<Author, CreateAuthor, Updat
   async findAll(limit = 50, offset = 0): Promise<Author[]> {
     return this.db.executeArrayQuery(
       async (client) => {
-        const result = await client
-          .from('authors')
-          .select(this.selectColumns())
+        const result = await this.selectAuthors(client)
           .range(offset, offset + limit - 1)
           .order('created_at', { ascending: false });
 
-        if (result.data) {
-          result.data = result.data.map(row => this.mapFromDatabase(row));
-        }
-
-        return result;
+        return { data: result.data?.map(row => this.mapFromDatabase(row)) ?? null, error: result.error };
       },
       'findAll authors'
     );
@@ -254,21 +222,19 @@ export class AuthorRepository extends BaseRepository<Author, CreateAuthor, Updat
     await this.validateCreate(data);
     const slugSource = data.slug || data.email.split('@')[0] || data.name;
     const slug = generateSlug(slugSource || 'author');
-    const mappedData = this.mapToDatabase({ ...data, slug });
+    const mappedData: CreateAuthorData = {
+      ...this.mapToDatabase(data),
+      name: data.name,
+      email: data.email,
+      slug
+    };
 
     return this.db.executeQuery(
       async (client) => {
-        const result = await client
-          .from('authors')
-          .insert(mappedData)
-          .select(this.selectColumns())
-          .single();
+        const mutation = client.from('authors').insert(mappedData);
+        const result = await (this.useAdmin ? mutation.select('*') : mutation.select(PUBLIC_AUTHOR_COLUMNS)).single();
 
-        if (result.data) {
-          result.data = this.mapFromDatabase(result.data);
-        }
-
-        return result;
+        return { data: result.data ? this.mapFromDatabase(result.data) : null, error: result.error };
       },
       'create authors'
     );
@@ -280,18 +246,10 @@ export class AuthorRepository extends BaseRepository<Author, CreateAuthor, Updat
 
     return this.db.executeQuery(
       async (client) => {
-        const result = await client
-          .from('authors')
-          .update(mappedData)
-          .eq('id', id)
-          .select(this.selectColumns())
-          .single();
+        const mutation = client.from('authors').update(mappedData).eq('id', id);
+        const result = await (this.useAdmin ? mutation.select('*') : mutation.select(PUBLIC_AUTHOR_COLUMNS)).single();
 
-        if (result.data) {
-          result.data = this.mapFromDatabase(result.data);
-        }
-
-        return result;
+        return { data: result.data ? this.mapFromDatabase(result.data) : null, error: result.error };
       },
       'update authors'
     );

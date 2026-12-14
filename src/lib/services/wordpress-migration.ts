@@ -14,6 +14,7 @@ import {
   fetchWithTimeout,
   ImageAnalysisService
 } from './wordpress-migration/media-optimizer.js';
+import { migrationErrorMessage } from './wordpress-migration/errors.js';
 import { WXRParser } from './wordpress-migration/parser.js';
 import type {
   FormatConversionStats,
@@ -245,7 +246,7 @@ export class WordPressMigrationService {
       this.errors.push({
         type: 'post',
         id: 'migration',
-        message: `Migration failed: ${error.message}`
+        message: `Migration failed: ${migrationErrorMessage(error)}`
       });
 
       const failureResult: MigrationResult = {
@@ -372,7 +373,7 @@ export class WordPressMigrationService {
         this.errors.push({
           type: 'author',
           id: wpAuthor.authorId,
-          message: `Author import failed: ${error.message}`
+          message: `Author import failed: ${migrationErrorMessage(error)}`
         });
         statusMessage = `Failed to import author ${displayName}`;
       }
@@ -478,7 +479,7 @@ export class WordPressMigrationService {
         this.errors.push({
           type: 'category',
           id: wpCategory.termId,
-          message: `Category import failed: ${error.message}`
+          message: `Category import failed: ${migrationErrorMessage(error)}`
         });
         statusMessage = `Failed to import category ${slug}`;
       }
@@ -560,7 +561,7 @@ export class WordPressMigrationService {
         this.errors.push({
           type: 'tag',
           id: wpTag.termId,
-          message: `Tag import failed: ${error.message}`
+          message: `Tag import failed: ${migrationErrorMessage(error)}`
         });
         statusMessage = `Failed to import tag ${slug}`;
       }
@@ -724,7 +725,7 @@ export class WordPressMigrationService {
           this.errors.push({
             type: 'media',
             id: wpAttachment.postId,
-            message: `Media import failed: ${error.message}`
+            message: `Media import failed: ${migrationErrorMessage(error)}`
           });
           statusMessage = `Failed to import media ${title}`;
         }
@@ -851,7 +852,7 @@ export class WordPressMigrationService {
           author_id: authorId,
           featured_image_id: featuredImageId || null,
           status: this.mapWordPressStatus(wpPost.status),
-          published_at: wpPost.status === 'publish' && wpPost.postDate ? new Date(wpPost.postDate) : null,
+          published_at: wpPost.status === 'publish' && wpPost.postDate ? new Date(wpPost.postDate).toJSON() : null,
           seo_metadata: seoMetadata,
           custom_fields: this.extractCustomFields(wpPost.postmeta)
         };
@@ -888,7 +889,7 @@ export class WordPressMigrationService {
         this.errors.push({
           type: 'post',
           id: wpPost.postId,
-          message: `Post import failed: ${error.message}`
+          message: `Post import failed: ${migrationErrorMessage(error)}`
         });
         statusMessage = `Failed to import post ${wpPost.title || wpPost.postName || wpPost.postId}`;
       }
@@ -1134,7 +1135,7 @@ export class WordPressMigrationService {
   private async downloadAttachment(
     url: string,
     fallbackMimeType?: string | null
-  ): Promise<{ buffer: Buffer; mimeType: string }> {
+  ): Promise<{ buffer: Buffer<ArrayBuffer>; mimeType: string }> {
     const response = await fetchWithTimeout(url);
     if (!response.ok) {
       const code = response.status === 404 || response.status === 410 ? 'not_found' : 'http_error';

@@ -2,7 +2,7 @@
 
 This is the canonical install document for the current AdAstro release line.
 
-Use Node.js 22.23.4 or newer in the 22.x line for local and hosted builds. Run `npm ci` after updating the checkout.
+Use Node.js 22.23.4 or newer in the 22.x line for local and hosted builds. Run `npm ci` after updating the checkout. You can run `npm run typecheck` before configuring Supabase. This checks application and test TypeScript without connecting to a database.
 
 Redeploy the application to update bundled themes, font packs and default art. Existing pages pick these up automatically. No theme migration or content reseeding is needed. If you keep custom artwork at `public/images/adastro.webp`, move it to a distinct URL and select that URL in the hero to avoid the bundled responsive variants.
 
@@ -83,6 +83,8 @@ Keep `SUPABASE_SECRET_KEY` server-only.
 3. Trigger a new deploy.
 
 ### 4) Open `/setup`
+
+When required Supabase variables are missing, the wizard uses a standalone layout and default routing. Set the missing variables in the host and redeploy before continuing with database setup.
 
 After redeploy, open `/setup`.
 

@@ -12,11 +12,11 @@ vi.mock('@/lib/auth/auth-helpers', () => ({
 }));
 
 vi.mock('@/lib/database/repositories/tag-repository', () => ({
-  TagRepository: vi.fn().mockImplementation(() => ({
-    findById: mocks.findById,
-    getUsageCount: mocks.getUsageCount,
-    delete: mocks.deleteTag
-  }))
+  TagRepository: vi.fn(class {
+    findById = mocks.findById;
+    getUsageCount = mocks.getUsageCount;
+    delete = mocks.deleteTag;
+  })
 }));
 
 import { DELETE, GET } from '../[id].ts';

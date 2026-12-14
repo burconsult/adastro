@@ -51,11 +51,12 @@
     "verify:features": "node scripts/local/verify-feature-lifecycle.mjs",
     "verify:quick": "node scripts/local/verify-local.mjs quick",
     "verify:full": "node scripts/local/verify-local.mjs full",
-    "verify:stability": "node scripts/local/verify-stability.mjs --quick-runs=2 --full"
+    "verify:stability": "node scripts/local/verify-stability.mjs --quick-runs=2 --full",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@astrojs/netlify": "^8.2.15",
-    "@astrojs/react": "^6.0.6",
+    "@astrojs/react": "^7.1.10",
     "@astrojs/vercel": "^11.0.22",
     "@editorjs/checklist": "^1.6.0",
     "@editorjs/code": "^2.9.4",
@@ -95,7 +96,6 @@
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@types/sharp": "^0.31.1",
     "astro": "^7.5.1",
     "dotenv": "^17.4.2",
     "fast-xml-parser": "^5.12.1",
@@ -144,17 +144,16 @@
     "sharp": "$sharp",
     "svgo": {
       "css-what": "^8.1.0"
-    },
-    "vitest": {
-      "tinypool": "^2.2.0"
     }
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.3",
-    "@vitest/ui": "^3.2.7",
+    "@types/node": "^22.20.8",
+    "@types/sanitize-html": "^2.16.2",
+    "@vitest/ui": "^4.1.12",
     "jest-axe": "^10.0.0",
     "jsdom": "^29.1.1",
-    "vitest": "^3.2.7"
+    "vitest": "^4.1.12"
   }
 }

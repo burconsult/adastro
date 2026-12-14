@@ -1,13 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import CategoryManager from '../CategoryManager';
-
-type FetchMock = typeof global.fetch & vi.Mock;
-
-declare global {
-  // eslint-disable-next-line no-var
-  var fetch: FetchMock;
-}
 
 const mockCategories = [
   {
@@ -41,9 +34,7 @@ const createApiResponse = (data: unknown, ok = true) => ({
   json: () => Promise.resolve(data)
 });
 
-const fetchMock = vi.fn() as FetchMock;
-
-global.fetch = fetchMock;
+const fetchMock = vi.fn<(url: string, options?: RequestInit) => Promise<ReturnType<typeof createApiResponse>>>();
 
 const setupDefaultFetchMock = () => {
   fetchMock.mockImplementation((url: string, options?: RequestInit) => {
@@ -85,7 +76,10 @@ const renderCategoryManager = async (props: Parameters<typeof CategoryManager>[0
 };
 
 describe('CategoryManager', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
   beforeEach(() => {
+    vi.stubGlobal('fetch', fetchMock);
     fetchMock.mockReset();
     setupDefaultFetchMock();
   });

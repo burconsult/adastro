@@ -3,16 +3,12 @@ import BaseLayout from "@/layouts/BaseLayout.astro";
 import ArticleArrow from "@/components/ArticleArrow.astro";
 import ArchivePagination from "@/components/ArchivePagination.astro";
 import BlogPostGrid from "@/components/BlogPostGrid.astro";
-import { getTagStaticPaths, getPublishedPostPage, getTagsWithPosts } from "@/lib/database/index.js";
+import { getPublishedPostPage, getTagsWithPosts } from "@/lib/database/index.js";
 import { TagRepository } from "@/lib/database/repositories/tag-repository";
 import { getSiteContentPreferences, getSiteContentRouting, getSiteLocaleConfig } from "@/lib/site-config";
 import { buildArticlesIndexPath } from "@/lib/routing/articles";
 import { buildLocalizedPath, normalizeLocaleCode } from "@/lib/i18n/locales";
 import { getLocaleMessages, t } from "@/lib/i18n/runtime";
-
-export async function getStaticPaths() {
-  return await getTagStaticPaths();
-}
 
 const { tag: tagSlug } = Astro.params;
 const initialTag = Astro.props.tag;

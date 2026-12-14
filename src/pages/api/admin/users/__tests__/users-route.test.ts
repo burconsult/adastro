@@ -14,9 +14,9 @@ vi.mock('@/lib/auth/auth-helpers', () => ({
 }));
 
 vi.mock('@/lib/database/repositories/user-profile-repository', () => ({
-  UserProfileRepository: vi.fn().mockImplementation(() => ({
-    findByAuthUserId: mocks.findProfileByAuthUserId
-  }))
+  UserProfileRepository: vi.fn(class {
+    findByAuthUserId = mocks.findProfileByAuthUserId;
+  })
 }));
 
 import { GET } from '../../users.ts';

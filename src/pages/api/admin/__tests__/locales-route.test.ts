@@ -13,10 +13,10 @@ vi.mock('@/lib/auth/auth-helpers', () => ({
 }));
 
 vi.mock('@/lib/services/settings-service', () => ({
-  SettingsService: vi.fn().mockImplementation(() => ({
-    getSettings: mocks.getSettings,
-    updateSettings: mocks.updateSettings
-  }))
+  SettingsService: vi.fn(class {
+    getSettings = mocks.getSettings;
+    updateSettings = mocks.updateSettings;
+  })
 }));
 
 vi.mock('@/lib/services/system-pages', () => ({

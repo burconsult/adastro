@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/auth/auth-helpers', () => ({ requireAuthor: mocks.requireAuthor }));
 vi.mock('@/lib/audit', () => ({ recordAuditEvent: mocks.recordAuditEvent }));
 vi.mock('@/lib/database/repositories/page-repository', () => ({
-  PageRepository: vi.fn().mockImplementation(() => mocks)
+  PageRepository: vi.fn(function () { return mocks; })
 }));
 
 const page = {

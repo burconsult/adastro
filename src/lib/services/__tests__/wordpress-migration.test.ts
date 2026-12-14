@@ -634,6 +634,22 @@ describe('WordPress Migration Unit Tests', () => {
       });
     });
 
+    it.each([
+      { reason: null, message: 'Unknown error' },
+      { reason: 'raw rejection', message: 'Unknown error' },
+      { reason: { message: 'Invalid XML' }, message: 'Invalid XML' }
+    ])('handles non-Error read failure $reason', async ({ reason, message }) => {
+      const file = Object.assign(new File([], 'failed.xml'), {
+        text: async () => { throw reason; }
+      });
+      const result = await new WordPressMigrationService().importFromWXR(file);
+
+      expect(result.success).toBe(false);
+      expect(result.errors).toEqual([
+        { type: 'post', id: 'migration', message: 'Migration failed: ' + message }
+      ]);
+    });
+
     it('imports sample WXR data into a mock database', async () => {
       const testDir = dirname(fileURLToPath(import.meta.url));
       const fixturePath = resolve(testDir, '../../../../tests/fixtures/sample-wordpress-export.xml');
@@ -669,6 +685,8 @@ describe('WordPress Migration Unit Tests', () => {
       const posts = mockDb.tableData('posts');
       expect(posts).toHaveLength(2);
       expect(posts[0].slug).toBe('perseverance-captures-sunrise');
+      expect(posts[0].published_at).toBe(new Date('2024-02-06 10:00:00').toISOString());
+      expect(posts[1].published_at).toBeNull();
       expect(posts[0].content).toContain('![Sunrise on Mars]');
 
       const categories = mockDb.tableData('categories');

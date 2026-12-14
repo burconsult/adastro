@@ -64,13 +64,19 @@ function renderListItems(children: BlockChild[] | undefined): string {
     .join('');
 }
 
+function readTextAttribute(node: BaseBlockNode, key: string): string {
+  const attrs = node.attrs;
+  if (!attrs || typeof attrs !== 'object' || !Object.hasOwn(attrs, key)) return '';
+  const value: unknown = Reflect.get(attrs, key);
+  return typeof value === 'string' ? value : '';
+}
+
 function renderBlock(node: BaseBlockNode): string {
   switch (node.type) {
     case 'paragraph': {
       const content = renderChildren(node.content);
-      const attrs = node.attrs && 'align' in node.attrs && node.attrs.align
-        ? ` data-align="${escapeAttribute(node.attrs.align)}"`
-        : '';
+      const align = readTextAttribute(node, 'align');
+      const attrs = align ? ` data-align="${escapeAttribute(align)}"` : '';
       return `<p${attrs}>${content}</p>`;
     }
     case 'heading': {
@@ -88,36 +94,35 @@ function renderBlock(node: BaseBlockNode): string {
     }
     case 'quote': {
       const content = renderChildren(node.content);
-      const cite = node.attrs && 'cite' in node.attrs && node.attrs.cite ? ` cite="${escapeAttribute(node.attrs.cite)}"` : '';
+      const source = readTextAttribute(node, 'cite');
+      const cite = source ? ` cite="${escapeAttribute(source)}"` : '';
       return `<blockquote${cite}>${content}</blockquote>`;
     }
     case 'image': {
-      if (!node.attrs || !('url' in node.attrs)) {
-        return '';
-      }
-      const url = escapeAttribute(node.attrs.url);
-      const alt = escapeAttribute('alt' in node.attrs ? node.attrs.alt ?? '' : '');
-      const caption = 'caption' in node.attrs && node.attrs.caption ? `<figcaption>${escapeHtml(node.attrs.caption)}</figcaption>` : '';
-      return `<figure><img src="${url}" alt="${alt}" />${caption}</figure>`;
+      const url = readTextAttribute(node, 'url');
+      if (!url) return '';
+      const alt = readTextAttribute(node, 'alt');
+      const caption = readTextAttribute(node, 'caption');
+      const figcaption = caption ? `<figcaption>${escapeHtml(caption)}</figcaption>` : '';
+      return `<figure><img src="${escapeAttribute(url)}" alt="${escapeAttribute(alt)}" />${figcaption}</figure>`;
     }
     case 'embed': {
-      if (!node.attrs) return '';
-      if ('html' in node.attrs && node.attrs.html) {
-        return node.attrs.html as string;
-      }
-      if ('url' in node.attrs && node.attrs.url) {
-        const title = 'title' in node.attrs && node.attrs.title ? escapeAttribute(node.attrs.title) : 'Embedded content';
-        const src = escapeAttribute(node.attrs.url);
-        return `<iframe src="${src}" title="${title}" loading="lazy" allowfullscreen></iframe>`;
-      }
-      return '';
+      const html = readTextAttribute(node, 'html');
+      if (html) return html;
+      const url = readTextAttribute(node, 'url');
+      if (!url) return '';
+      const title = readTextAttribute(node, 'title') || 'Embedded content';
+      return `<iframe src="${escapeAttribute(url)}" title="${escapeAttribute(title)}" loading="lazy" allowfullscreen></iframe>`;
     }
     case 'callout': {
-      const tone = node.attrs && 'tone' in node.attrs && node.attrs.tone ? ` data-tone="${escapeAttribute(node.attrs.tone)}"` : '';
-      const icon = node.attrs && 'icon' in node.attrs && node.attrs.icon ? `<span class="callout-icon">${escapeHtml(node.attrs.icon)}</span>` : '';
-      const title = node.attrs && 'title' in node.attrs && node.attrs.title ? `<strong class="callout-title">${escapeHtml(node.attrs.title)}</strong>` : '';
+      const tone = readTextAttribute(node, 'tone');
+      const icon = readTextAttribute(node, 'icon');
+      const title = readTextAttribute(node, 'title');
+      const toneAttr = tone ? ` data-tone="${escapeAttribute(tone)}"` : '';
+      const iconHtml = icon ? `<span class="callout-icon">${escapeHtml(icon)}</span>` : '';
+      const titleHtml = title ? `<strong class="callout-title">${escapeHtml(title)}</strong>` : '';
       const content = renderChildren(node.content);
-      return `<aside class="callout"${tone}>${icon}${title}${content}</aside>`;
+      return `<aside class="callout"${toneAttr}>${iconHtml}${titleHtml}${content}</aside>`;
     }
     case 'divider':
       return '<hr />';

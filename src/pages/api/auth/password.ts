@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { requireAuth } from '../../../lib/auth/auth-helpers.js';
-import { MfaError, requireSensitiveMfa } from '../../../lib/auth/mfa.js';
+import { requireSensitiveMfa } from '../../../lib/auth/mfa.js';
 import { isSupabaseAdminConfigured, supabaseAdmin } from '../../../lib/supabase.js';
 
 const MIN_PASSWORD_LENGTH = 8;
@@ -80,10 +80,8 @@ export const POST: APIRoute = async ({ request }) => {
       );
     }
 
-    if (error instanceof MfaError || (error instanceof Error && typeof (error as { status?: unknown }).status === 'number')) {
-      const status = error instanceof MfaError
-        ? error.status
-        : Number((error as { status: number }).status);
+    if (error instanceof Error && 'status' in error && typeof error.status === 'number') {
+      const status = error.status;
       return new Response(
         JSON.stringify({ error: error.message, code: status === 412 ? 'mfa_required' : 'mfa_error' }),
         {

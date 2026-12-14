@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { GoogleGenerativeAI, HarmBlockThreshold, HarmCategory } from '@google/generative-ai';
 import { getEnv } from '../../../../env.js';
 import { DEFAULT_IMAGE_MODELS, DEFAULT_TEXT_MODELS, getApiTimeoutMs } from '../config.js';
 import type {
@@ -14,11 +14,11 @@ import type {
 const providerKey: AiProviderId = 'gemini';
 
 const DEFAULT_SAFETY_SETTINGS = [
-  { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_LOW_AND_ABOVE' },
-  { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_LOW_AND_ABOVE' },
-  { category: 'HARM_CATEGORY_SEXUAL_CONTENT', threshold: 'BLOCK_LOW_AND_ABOVE' },
-  { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_LOW_AND_ABOVE' }
-] as const;
+  HarmCategory.HARM_CATEGORY_HATE_SPEECH,
+  HarmCategory.HARM_CATEGORY_HARASSMENT,
+  HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT,
+  HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT
+].map((category) => ({ category, threshold: HarmBlockThreshold.BLOCK_LOW_AND_ABOVE }));
 
 let client: GoogleGenerativeAI | null = null;
 let clientApiKey: string | null = null;
@@ -30,10 +30,7 @@ function getClient(): GoogleGenerativeAI {
   }
 
   if (!client || clientApiKey !== apiKey) {
-    client = new GoogleGenerativeAI(apiKey, {
-      apiVersion: 'v1beta',
-      timeout: getApiTimeoutMs()
-    });
+    client = new GoogleGenerativeAI(apiKey);
     clientApiKey = apiKey;
   }
 
@@ -90,7 +87,10 @@ export class GeminiTextProvider implements AiTextProvider {
     }
 
     const imageParts = await Promise.all(images.map((image) => toInlineImagePart(image)));
-    const generativeModel = getClient().getGenerativeModel({ model });
+    const generativeModel = getClient().getGenerativeModel({ model }, {
+      apiVersion: 'v1beta',
+      timeout: getApiTimeoutMs()
+    });
     const result = await generativeModel.generateContent({
       contents: [
         ...(system ? [{ role: 'user', parts: [{ text: system }] }] : []),
@@ -101,7 +101,7 @@ export class GeminiTextProvider implements AiTextProvider {
         maxOutputTokens,
         topP: 0.95
       },
-      safetySettings: DEFAULT_SAFETY_SETTINGS as unknown as any
+      safetySettings: DEFAULT_SAFETY_SETTINGS
     });
 
     const response = result.response;

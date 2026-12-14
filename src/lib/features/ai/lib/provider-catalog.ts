@@ -103,25 +103,15 @@ const registryModelsFor = (provider: AiProviderId): AiModelDescriptor[] => {
 };
 
 const registryVoicesFor = (provider: AiProviderId): AiVoiceDescriptor[] => {
-  const voices = (AI_MODEL_REGISTRY as Record<string, any>)?.[provider]?.audio?.voices;
-  if (!Array.isArray(voices)) return [];
+  const entry = AI_MODEL_REGISTRY[provider];
+  if (!entry || !('audio' in entry)) return [];
 
-  return voices
-    .map((voice: any) => {
-      if (typeof voice === 'string') {
-        return { id: voice, name: voice, provider, source: 'registry' as const };
-      }
-      if (voice && typeof voice.id === 'string') {
-        return {
-          id: voice.id,
-          name: typeof voice.name === 'string' && voice.name.trim() ? voice.name : voice.id,
-          provider,
-          source: 'registry' as const
-        };
-      }
-      return null;
-    })
-    .filter((voice): voice is AiVoiceDescriptor => Boolean(voice));
+  return entry.audio.voices.map((voice) => ({
+    id: typeof voice === 'string' ? voice : voice.id,
+    name: typeof voice === 'string' ? voice : voice.name.trim() || voice.id,
+    provider,
+    source: 'registry' as const
+  }));
 };
 
 const normalizeRemoteModels = (
@@ -144,7 +134,7 @@ const normalizeRemoteModels = (
         raw: row
       };
     })
-    .filter((model): model is AiModelDescriptor => Boolean(model)));
+    .filter((model) => model !== null));
 };
 
 const discoverGatewayModels = async (): Promise<AiModelDescriptor[]> => {
@@ -259,21 +249,22 @@ const discoverElevenLabsVoices = async (): Promise<AiVoiceDescriptor[]> => {
   }
 
   const payload = await response.json();
-  const voices = Array.isArray(payload?.voices) ? payload.voices : [];
+  const voices: unknown[] = Array.isArray(payload?.voices) ? payload.voices : [];
   return toUniqueById(voices
-    .map((voice: any) => {
-      const id = typeof voice?.voice_id === 'string' ? voice.voice_id : '';
+    .map((voice) => {
+      if (!voice || typeof voice !== 'object' || !('voice_id' in voice)) return null;
+      const id = typeof voice.voice_id === 'string' ? voice.voice_id : '';
       if (!id) return null;
       return {
         id,
-        name: typeof voice?.name === 'string' && voice.name.trim() ? voice.name : id,
+        name: 'name' in voice && typeof voice.name === 'string' && voice.name.trim() ? voice.name : id,
         provider: 'elevenlabs' as const,
         source: 'remote' as const,
         updatedAt: nowIso(),
         raw: voice
       };
     })
-    .filter((voice): voice is AiVoiceDescriptor => Boolean(voice)));
+    .filter((voice) => voice !== null));
 };
 
 const discoverByProvider = async (provider: AiProviderId): Promise<AiModelDescriptor[]> => {

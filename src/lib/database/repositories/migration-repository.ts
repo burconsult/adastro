@@ -69,7 +69,10 @@ export class MigrationRepository extends BaseRepository<MigrationJob, CreateMigr
   mapToDatabase(data: CreateMigrationJob | UpdateMigrationJob): any {
     const mapped: any = {};
     
-    if ('filename' in data) mapped.filename = data.filename;
+    if ('filename' in data) {
+      mapped.filename = data.filename;
+      mapped.status = 'pending';
+    }
     if ('status' in data) mapped.status = data.status;
     if ('progress' in data) mapped.progress = data.progress;
     if ('totalItems' in data) mapped.total_items = data.totalItems;
@@ -164,11 +167,7 @@ export class MigrationRepository extends BaseRepository<MigrationJob, CreateMigr
           .eq('status', status)
           .order('created_at', { ascending: false });
         
-        if (result.data) {
-          result.data = result.data.map(row => this.mapFromDatabase(row));
-        }
-        
-        return result;
+        return { data: result.data?.map(row => this.mapFromDatabase(row)) ?? null, error: result.error };
       },
       'findByStatus migration_jobs'
     );
@@ -183,11 +182,7 @@ export class MigrationRepository extends BaseRepository<MigrationJob, CreateMigr
           .in('status', ['pending', 'processing'])
           .order('created_at', { ascending: false });
         
-        if (result.data) {
-          result.data = result.data.map(row => this.mapFromDatabase(row));
-        }
-        
-        return result;
+        return { data: result.data?.map(row => this.mapFromDatabase(row)) ?? null, error: result.error };
       },
       'findActiveJobs migration_jobs'
     );
@@ -202,11 +197,7 @@ export class MigrationRepository extends BaseRepository<MigrationJob, CreateMigr
           .order('created_at', { ascending: false })
           .range(offset, offset + limit - 1);
         
-        if (result.data) {
-          result.data = result.data.map(row => this.mapFromDatabase(row));
-        }
-        
-        return result;
+        return { data: result.data?.map(row => this.mapFromDatabase(row)) ?? null, error: result.error };
       },
       'getJobHistory migration_jobs'
     );
@@ -219,60 +210,35 @@ export class MigrationRepository extends BaseRepository<MigrationJob, CreateMigr
     pending: number;
     processing: number;
   }> {
-    const result = await this.db.executeQuery(
-      async (client) => {
-        return client
-          .from('migration_jobs')
-          .select('status, count(*)', { count: 'exact' })
-          .group('status');
-      },
-      'getJobStats migration_jobs'
+    const counts = await this.countGroups(
+      'getJobStats migration_jobs',
+      (client, options) => client.from('migration_jobs').select('status', options),
+      row => row.status
     );
 
-    const stats = {
-      total: 0,
-      completed: 0,
-      failed: 0,
-      pending: 0,
-      processing: 0
+    return {
+      completed: counts.get('completed') ?? 0,
+      failed: counts.get('failed') ?? 0,
+      pending: counts.get('pending') ?? 0,
+      processing: counts.get('processing') ?? 0,
+      total: [...counts.values()].reduce((sum, count) => sum + count, 0)
     };
-
-    result.forEach((row: any) => {
-      stats.total += row.count;
-      switch (row.status) {
-        case 'completed':
-          stats.completed = row.count;
-          break;
-        case 'failed':
-          stats.failed = row.count;
-          break;
-        case 'pending':
-          stats.pending = row.count;
-          break;
-        case 'processing':
-          stats.processing = row.count;
-          break;
-      }
-    });
-
-    return stats;
   }
 
   async cleanupOldJobs(retentionDays = 90): Promise<number> {
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - retentionDays);
 
-    const result = await this.db.executeQuery(
+    return this.db.executeQuery<number>(
       async (client) => {
-        return client
+        const { count, error } = await client
           .from('migration_jobs')
-          .delete()
+          .delete({ count: 'exact' })
           .in('status', ['completed', 'failed', 'cancelled'])
           .lt('created_at', cutoffDate.toISOString());
+        return { data: count, error };
       },
       'cleanupOldJobs migration_jobs'
     );
-
-    return result.count || 0;
   }
 }

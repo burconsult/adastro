@@ -86,11 +86,11 @@ vi.mock('../lib/usage.js', () => ({
 }));
 
 vi.mock('@/lib/services/settings-service', () => ({
-  SettingsService: vi.fn(() => ({
-    getSettings: mocks.getSettings,
-    getSettingsByPrefix: mocks.getSettingsByPrefix,
-    updateSettings: mocks.updateSettings
-  }))
+  SettingsService: class {
+    getSettings = mocks.getSettings;
+    getSettingsByPrefix = mocks.getSettingsByPrefix;
+    updateSettings = mocks.updateSettings;
+  }
 }));
 
 vi.mock('@/lib/services/media-manager', () => ({
@@ -108,16 +108,16 @@ vi.mock('@/lib/security/request-guards', () => ({
 }));
 
 vi.mock('@/lib/database/repositories/author-repository', () => ({
-  AuthorRepository: vi.fn(() => ({
-    findById: mocks.findAuthorById
-  }))
+  AuthorRepository: class {
+    findById = mocks.findAuthorById;
+  }
 }));
 
 vi.mock('@/lib/database/repositories/media-repository', () => ({
-  MediaRepository: vi.fn(() => ({
-    findById: mocks.findMediaById,
-    update: mocks.updateMedia
-  }))
+  MediaRepository: class {
+    findById = mocks.findMediaById;
+    update = mocks.updateMedia;
+  }
 }));
 
 vi.mock('@/lib/supabase.js', () => ({

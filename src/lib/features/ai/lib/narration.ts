@@ -17,7 +17,7 @@ const applyTemplateTokens = (
   template: string,
   tokens: Record<'postTitle' | 'siteTitle' | 'authorName' | 'locale', string>
 ) => {
-  return template.replace(/\{\{\s*(postTitle|siteTitle|authorName|locale)\s*\}\}/g, (_match, key) => tokens[key] || '');
+  return template.replace(/\{\{\s*(postTitle|siteTitle|authorName|locale)\s*\}\}/g, (_match, key: keyof typeof tokens) => tokens[key] || '');
 };
 
 const clamp = (value: string, maxLength: number) => value.slice(0, Math.max(0, maxLength)).trim();

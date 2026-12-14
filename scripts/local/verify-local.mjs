@@ -68,6 +68,7 @@ try {
   }
 
   if (mode === 'full') {
+    runNpmScript('typecheck', [], env);
     runNpmScript('test:run', [], env);
     runNpmScript('build', [], env);
   }

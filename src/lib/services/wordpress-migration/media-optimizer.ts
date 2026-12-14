@@ -1,4 +1,5 @@
-import sharp from 'sharp';
+import sharp, { type Metadata, type Stats } from 'sharp';
+import { migrationErrorMessage } from './errors.js';
 import { assertSafeOutboundHttpUrl, UnsafeOutboundUrlError } from '@/lib/security/outbound-urls.js';
 import { mediaManager } from '../media-manager.js';
 import { cdnManager } from '../cdn-manager.js';
@@ -119,7 +120,7 @@ export class ImageAnalysisService {
   /**
    * Detect oversized images based on dimensions and file size
    */
-  private isOversized(metadata: sharp.Metadata, fileSize: number): boolean {
+  private isOversized(metadata: Metadata, fileSize: number): boolean {
     const maxWidth = 2000;
     const maxHeight = 2000;
     const maxFileSize = 2 * 1024 * 1024; // 2MB
@@ -134,7 +135,7 @@ export class ImageAnalysisService {
   /**
    * Estimate image quality based on file size and dimensions
    */
-  private estimateQuality(stats: sharp.Stats): number {
+  private estimateQuality(stats: Stats): number {
     // Simplified quality estimation based on entropy and file characteristics
     const entropy = stats.entropy || 0;
 
@@ -149,7 +150,7 @@ export class ImageAnalysisService {
   /**
    * Analyze size optimization opportunities
    */
-  private analyzeSizeOptimization(metadata: sharp.Metadata, fileSize: number): OptimizationSuggestion {
+  private analyzeSizeOptimization(metadata: Metadata, fileSize: number): OptimizationSuggestion {
     const maxRecommendedWidth = 1920;
     const maxRecommendedHeight = 1080;
 
@@ -176,7 +177,7 @@ export class ImageAnalysisService {
   /**
    * Analyze format optimization opportunities
    */
-  private analyzeFormatOptimization(metadata: sharp.Metadata, fileSize: number): OptimizationSuggestion | null {
+  private analyzeFormatOptimization(metadata: Metadata, fileSize: number): OptimizationSuggestion | null {
     const format = metadata.format;
 
     if (format === 'png' && !metadata.hasAlpha) {
@@ -326,12 +327,12 @@ export class AdvancedMediaOptimizer {
       if (error instanceof MediaFetchError) {
         throw error;
       }
-      throw new Error(`Media optimization failed for ${filename}: ${error.message}`);
+      throw new Error(`Media optimization failed for ${filename}: ${migrationErrorMessage(error)}`);
     }
   }
 
   private async createOptimizedVersion(
-    buffer: Buffer,
+    buffer: Buffer<ArrayBuffer>,
     filename: string,
     variant: string,
     optimizations: OptimizationSuggestion[],

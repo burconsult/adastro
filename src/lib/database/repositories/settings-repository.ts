@@ -94,11 +94,7 @@ export class SettingsRepository extends BaseRepository<SiteSetting, CreateSiteSe
           .eq('key', key)
           .single();
         
-        if (result.data) {
-          result.data = this.mapFromDatabase(result.data);
-        }
-        
-        return result;
+        return { data: result.data ? this.mapFromDatabase(result.data) : null, error: result.error };
       },
       'findByKey site_settings'
     );
@@ -113,11 +109,7 @@ export class SettingsRepository extends BaseRepository<SiteSetting, CreateSiteSe
           .eq('category', category)
           .order('key', { ascending: true });
         
-        if (result.data) {
-          result.data = result.data.map(row => this.mapFromDatabase(row));
-        }
-        
-        return result;
+        return { data: result.data?.map(row => this.mapFromDatabase(row)) ?? null, error: result.error };
       },
       'findByCategory site_settings'
     );
@@ -132,11 +124,7 @@ export class SettingsRepository extends BaseRepository<SiteSetting, CreateSiteSe
           .like('key', `${prefix}%`)
           .order('key', { ascending: true });
 
-        if (result.data) {
-          result.data = result.data.map(row => this.mapFromDatabase(row));
-        }
-
-        return result;
+        return { data: result.data?.map(row => this.mapFromDatabase(row)) ?? null, error: result.error };
       },
       'findByPrefix site_settings'
     );

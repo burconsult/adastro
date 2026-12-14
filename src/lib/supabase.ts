@@ -53,10 +53,101 @@ export function createSupabaseServerClient(accessToken?: string) {
   )
 }
 
+// Supabase checks the whole schema before inferring rows, including
+// relationships and the views/functions maps even when they are empty.
+type ForeignKey<Name extends string, Column extends string, Target extends string> = {
+  foreignKeyName: Name
+  columns: [Column]
+  referencedRelation: Target
+  referencedColumns: ['id']
+}
+
+type Table<Row, RequiredKeys extends keyof Row, Relationships = []> = {
+  Row: Row
+  Insert: Pick<Row, RequiredKeys> & Partial<Omit<Row, RequiredKeys>>
+  Update: Partial<Row>
+  Relationships: Relationships
+}
+
 export type Database = {
   public: {
+    Views: Record<never, never>
+    Functions: {
+      create_post_version: {
+        Args: {
+          target_post_id: string
+          version_snapshot: Record<string, unknown>
+          actor_author_id?: string | null
+        }
+        Returns: Database['public']['Tables']['post_versions']['Row']
+      }
+      process_scheduled_posts: {
+        Args: { batch_size?: number }
+        Returns: {
+          processed_schedule_id: string
+          processed_post_id: string
+          outcome: 'published' | 'pending' | 'failed' | 'cancelled'
+          processing_error: string | null
+        }[]
+      }
+    }
     Tables: {
+      site_settings: Table<{
+        id: string
+        key: string
+        value: unknown
+        category: string
+        description: string | null
+        created_at: string
+        updated_at: string
+      }, 'key' | 'value' | 'category'>
+      analytics_events: Table<{
+        id: string
+        event_type: string
+        entity_type: string
+        entity_id: string | null
+        data: Record<string, unknown>
+        user_agent: string | null
+        ip_address: string | null
+        created_at: string
+      }, 'event_type' | 'entity_type' | 'data'>
+      migration_jobs: Table<{
+        id: string
+        filename: string
+        status: 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled' | 'rolled_back'
+        progress: number
+        total_items: number
+        processed_items: number
+        options: Record<string, unknown> | null
+        rollback_safe: boolean
+        results: Record<string, unknown> | null
+        error_log: string | null
+        created_at: string
+        started_at: string | null
+        completed_at: string | null
+      }, 'filename' | 'status'>
+      scheduled_posts: Table<{
+        id: string
+        post_id: string
+        scheduled_for: string
+        status: 'pending' | 'processing' | 'published' | 'failed' | 'cancelled'
+        retry_count: number
+        error_message: string | null
+        created_at: string
+        updated_at: string
+      }, 'post_id' | 'scheduled_for', [ForeignKey<'scheduled_posts_post_id_fkey', 'post_id', 'posts'>]>
+      system_logs: Table<{
+        id: string
+        level: 'debug' | 'info' | 'warn' | 'error' | 'critical'
+        category: string
+        message: string
+        data: Record<string, unknown> | null
+        source: string | null
+        created_at: string
+      }, 'level' | 'category' | 'message'>
+
       authors: {
+        Relationships: []
         Row: {
           id: string
           name: string
@@ -92,6 +183,7 @@ export type Database = {
         }
       }
       categories: {
+        Relationships: [ForeignKey<'categories_parent_id_fkey', 'parent_id', 'categories'>]
         Row: {
           id: string
           name: string
@@ -118,6 +210,7 @@ export type Database = {
         }
       }
       tags: {
+        Relationships: []
         Row: {
           id: string
           name: string
@@ -138,6 +231,11 @@ export type Database = {
         }
       }
       posts: {
+        Relationships: [
+          ForeignKey<'posts_author_id_fkey', 'author_id', 'authors'>,
+          ForeignKey<'posts_featured_image_id_fkey', 'featured_image_id', 'media_assets'>,
+          ForeignKey<'posts_audio_asset_id_fkey', 'audio_asset_id', 'media_assets'>
+        ]
         Row: {
           id: string
           title: string
@@ -194,6 +292,10 @@ export type Database = {
         }
       }
       post_versions: {
+        Relationships: [
+          ForeignKey<'post_versions_post_id_fkey', 'post_id', 'posts'>,
+          ForeignKey<'post_versions_created_by_fkey', 'created_by', 'authors'>
+        ]
         Row: {
           id: string
           post_id: string
@@ -220,6 +322,7 @@ export type Database = {
         }
       }
       pages: {
+        Relationships: [ForeignKey<'pages_author_id_fkey', 'author_id', 'authors'>]
         Row: {
           id: string
           title: string
@@ -270,6 +373,10 @@ export type Database = {
         }
       }
       page_versions: {
+        Relationships: [
+          ForeignKey<'page_versions_page_id_fkey', 'page_id', 'pages'>,
+          ForeignKey<'page_versions_created_by_fkey', 'created_by', 'authors'>
+        ]
         Row: {
           id: string
           page_id: string
@@ -296,6 +403,7 @@ export type Database = {
         }
       }
       page_sections: {
+        Relationships: [ForeignKey<'page_sections_page_id_fkey', 'page_id', 'pages'>]
         Row: {
           id: string
           page_id: string
@@ -325,6 +433,7 @@ export type Database = {
         }
       }
       media_assets: {
+        Relationships: [ForeignKey<'media_assets_uploaded_by_fkey', 'uploaded_by', 'authors'>]
         Row: {
           id: string
           filename: string
@@ -378,6 +487,7 @@ export type Database = {
         }
       }
       user_profiles: {
+        Relationships: []
         Row: {
           id: string
           auth_user_id: string
@@ -413,6 +523,7 @@ export type Database = {
         }
       }
       comments: {
+        Relationships: [ForeignKey<'comments_post_id_fkey', 'post_id', 'posts'>]
         Row: {
           id: string
           post_id: string
@@ -445,6 +556,7 @@ export type Database = {
         }
       }
       newsletter_subscribers: {
+        Relationships: []
         Row: {
           id: string
           auth_user_id: string | null
@@ -477,6 +589,10 @@ export type Database = {
         }
       }
       post_categories: {
+        Relationships: [
+          ForeignKey<'post_categories_post_id_fkey', 'post_id', 'posts'>,
+          ForeignKey<'post_categories_category_id_fkey', 'category_id', 'categories'>
+        ]
         Row: {
           post_id: string
           category_id: string
@@ -491,6 +607,10 @@ export type Database = {
         }
       }
       post_tags: {
+        Relationships: [
+          ForeignKey<'post_tags_post_id_fkey', 'post_id', 'posts'>,
+          ForeignKey<'post_tags_tag_id_fkey', 'tag_id', 'tags'>
+        ]
         Row: {
           post_id: string
           tag_id: string

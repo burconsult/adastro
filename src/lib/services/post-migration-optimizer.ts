@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '../supabase.js';
+import { migrationErrorMessage } from './wordpress-migration/errors.js';
 import { mediaManager } from './media-manager.js';
 import { getStorageBucketConfig } from '../storage/buckets.js';
 import { getSiteContentRouting } from '../site-config.js';
@@ -77,7 +78,7 @@ export class PostMigrationOptimizer {
       report.issues.push({
         type: 'system',
         severity: 'high',
-        message: `Post-migration optimization failed: ${error.message}`,
+        message: `Post-migration optimization failed: ${migrationErrorMessage(error)}`,
         affectedContent: 'all'
       });
       
@@ -446,7 +447,7 @@ export class PostMigrationOptimizer {
   private isWordPressMediaUrl(url: string): boolean {
     return url.includes('/wp-content/uploads/') || 
            url.includes('/uploads/') ||
-           url.match(/\/\d{4}\/\d{2}\//); // WordPress date-based upload structure
+           /\/\d{4}\/\d{2}\//.test(url); // WordPress date-based upload structure
   }
 
   private async findOptimizedMediaUrl(originalUrl: string): Promise<string | null> {
@@ -477,7 +478,7 @@ export class PostMigrationOptimizer {
   private isWordPressInternalLink(url: string): boolean {
     return url.includes('/?p=') || 
            url.includes('/archives/') ||
-           url.match(/\/\d{4}\/\d{2}\/\d{2}\//); // WordPress permalink structure
+           /\/\d{4}\/\d{2}\/\d{2}\//.test(url); // WordPress permalink structure
   }
 
   private extractSlugFromWordPressUrl(url: string): string | null {

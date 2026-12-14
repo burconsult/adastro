@@ -1,3 +1,4 @@
+import type { LookupAddress } from 'node:dns';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 
@@ -110,7 +111,7 @@ export class UnsafeOutboundUrlError extends Error {
 }
 
 const validateLookupResults = async (hostname: string): Promise<void> => {
-  let records: Awaited<ReturnType<typeof lookup>>;
+  let records: LookupAddress[];
   try {
     records = await lookup(hostname, { all: true, verbatim: true });
   } catch (error) {

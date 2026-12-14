@@ -1,9 +1,14 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
+import SetupLayout from "@/layouts/SetupLayout.astro";
+import { hasRequiredSetupEnv } from "@/lib/setup/runtime";
 import SetupWizard from "@/lib/components/SetupWizard";
+
+// The first setup screen must work before any site settings can be queried.
+const Layout = hasRequiredSetupEnv() ? BaseLayout : SetupLayout;
 ---
 
-<BaseLayout
+<Layout
   title="Setup Wizard | AdAstro"
   description="AdAstro - The Lightspeed CMS setup wizard for Supabase and Vercel/Netlify deployment."
   hideFooterNewsletter={true}
@@ -11,4 +16,4 @@ import SetupWizard from "@/lib/components/SetupWizard";
   <section class="mx-auto w-full max-w-6xl px-6 py-10 sm:px-8 sm:py-14">
     <SetupWizard client:load />
   </section>
-</BaseLayout>
+</Layout>

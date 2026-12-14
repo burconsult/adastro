@@ -20,6 +20,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Check TypeScript
+        run: npm run typecheck
+
+      - name: Check theme tokens
+        run: npm run ci:check-theme-tokens
+
       - name: Run tests
         run: npm run test:run
 

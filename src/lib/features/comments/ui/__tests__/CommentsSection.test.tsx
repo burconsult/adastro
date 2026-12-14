@@ -1,9 +1,7 @@
 import React from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { CommentsSection } from '../CommentsSection.js';
-
-type FetchMock = ReturnType<typeof vi.fn>;
 
 const jsonResponse = (payload: unknown, status = 200) =>
   new Response(JSON.stringify(payload), {
@@ -12,12 +10,14 @@ const jsonResponse = (payload: unknown, status = 200) =>
   });
 
 describe('CommentsSection', () => {
-  let fetchMock: FetchMock;
+  const fetchMock = vi.fn<(url: string, options?: RequestInit) => Promise<Response>>();
 
   beforeEach(() => {
-    fetchMock = vi.fn();
-    global.fetch = fetchMock as any;
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
   });
+
+  afterEach(() => { vi.unstubAllGlobals(); });
 
   it('renders approved comments above the comment form', async () => {
     fetchMock.mockImplementation((url: string) => {
@@ -103,10 +103,9 @@ describe('CommentsSection', () => {
       );
     });
 
-    const submitCall = fetchMock.mock.calls.find(([url]: [string]) => url === '/api/features/comments/submit');
+    const submitCall = fetchMock.mock.calls.find(([url]) => url === '/api/features/comments/submit');
     expect(submitCall).toBeDefined();
-    const options = submitCall?.[1] as RequestInit;
-    const payload = JSON.parse(options.body as string);
+    const payload = JSON.parse(String(submitCall?.[1]?.body));
 
     expect(payload.authorName).toBe('Jane Writer');
     expect(payload.authorEmail).toBe('jane@example.com');

@@ -37,6 +37,7 @@
     },
     "setup": {
       "page": "src/pages/setup.astro",
+      "unconfiguredLayout": "src/layouts/SetupLayout.astro",
       "wizard": "src/lib/components/SetupWizard.tsx",
       "wizardModules": [
         "src/lib/components/setup-wizard/types.ts",
@@ -233,6 +234,7 @@
     ]
   },
   "gates": {
+    "typecheckCommand": "npm run typecheck",
     "setupGateKey": "setup.completed",
     "setupReentryKey": "setup.allowReentry",
     "setupMiddleware": "src/middleware.ts",

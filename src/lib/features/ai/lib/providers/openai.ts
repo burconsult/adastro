@@ -52,7 +52,7 @@ const getErrorMessage = (error: unknown): string => {
 
 const shouldRetryWithoutResponseFormat = (error: unknown) => {
   const message = getErrorMessage(error).toLowerCase();
-  return message.includes('response_format') || message.includes('json_object');
+  return message.includes('text.format') || message.includes('response_format') || message.includes('json_object');
 };
 
 const shouldRetryWithoutTemperature = (error: unknown) => {
@@ -100,7 +100,7 @@ export class OpenAiTextProvider implements AiTextProvider {
       throw new Error('OpenAI text generation model is not configured.');
     }
 
-    const input = [] as OpenAI.Input[];
+    const input: OpenAI.Responses.ResponseInput = [];
     if (system) {
       input.push({ role: 'system', content: system });
     }
@@ -110,10 +110,11 @@ export class OpenAiTextProvider implements AiTextProvider {
         content: [
           { type: 'input_text', text: prompt },
           ...images.map((image) => ({
-            type: 'input_image',
+            type: 'input_image' as const,
+            detail: 'auto' as const,
             image_url: image.url
           }))
-        ] as any
+        ]
       });
     } else {
       input.push({ role: 'user', content: prompt });
@@ -146,7 +147,7 @@ export class OpenAiTextProvider implements AiTextProvider {
             ...requestBase,
             model: candidateModel,
             ...(attempt.includeTemperature ? { temperature } : {}),
-            ...(attempt.includeResponseFormat && responseFormat ? { response_format: { type: responseFormat } } : {})
+            ...(attempt.includeResponseFormat && responseFormat ? { text: { format: { type: responseFormat } } } : {})
           });
           lastError = null;
           break;
@@ -312,7 +313,7 @@ export class OpenAiAudioProvider implements AiAudioProvider {
       model,
       voice,
       input: text,
-      format: 'mp3',
+      response_format: 'mp3',
       speed
     });
 

@@ -82,7 +82,7 @@ export interface GenerateImageOptions {
 }
 
 export interface GenerateImageResponse {
-  data: Uint8Array;
+  data: Uint8Array<ArrayBuffer>;
   mimeType: string;
   provider: AiProviderId;
   model: string;
@@ -97,7 +97,7 @@ export interface GenerateAudioOptions {
 }
 
 export interface GenerateAudioResponse {
-  data: Uint8Array;
+  data: Uint8Array<ArrayBuffer>;
   mimeType: string;
   provider: AiProviderId;
   model: string;

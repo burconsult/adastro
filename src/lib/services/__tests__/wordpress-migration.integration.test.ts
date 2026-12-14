@@ -1,55 +1,90 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-
-const { lookupMock } = vi.hoisted(() => ({
-  lookupMock: vi.fn()
-}));
-
-vi.mock('node:dns/promises', () => ({
-  default: {
-    lookup: lookupMock
-  },
-  lookup: lookupMock
-}));
-
-import { 
-  WordPressMigrationService, 
-  WXRParser, 
+// @vitest-environment node
+import sharp from 'sharp';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
+import {
+  WordPressMigrationService,
+  WXRParser,
   AdvancedMediaOptimizer,
-  ImageAnalysisService 
+  ImageAnalysisService
 } from '../wordpress-migration.js';
+import type { MigrationProgressUpdate } from '../wordpress-migration/types.js';
 import { postMigrationOptimizer } from '../post-migration-optimizer.js';
-import { supabase, supabaseAdmin } from '../../supabase.js';
 
-// Mock Supabase
+const { lookup, from, uploadMedia } = vi.hoisted(() => ({
+  lookup: vi.fn(),
+  from: vi.fn(),
+  uploadMedia: vi.fn<(input: { file: File; altText?: string }) => Promise<{ original: { id: string; url: string } }>>()
+}));
+
+vi.mock('node:dns/promises', () => ({ lookup }));
+vi.mock('../media-manager.js', () => ({ mediaManager: { uploadMedia } }));
+vi.mock('../cdn-manager.js', () => ({
+  cdnManager: { generateOptimizedUrl: ({ url }: { url: string }) => url }
+}));
+vi.mock('../../site-config.js', () => ({
+  getSiteContentRouting: async () => ({ articleBasePath: 'articles', articlePermalinkStyle: 'segment' })
+}));
+vi.mock('../../storage/buckets.js', () => ({
+  getStorageBucketConfig: async () => ({ media: 'media' })
+}));
 vi.mock('../../supabase.js', () => ({
-  supabase: {
-    from: vi.fn(),
-    storage: {
-      from: vi.fn(() => ({
-        upload: vi.fn(),
-        remove: vi.fn(),
-        getPublicUrl: vi.fn(() => ({
-          data: { publicUrl: 'https://example.com/test.jpg' }
-        }))
-      }))
-    }
-  },
   supabaseAdmin: {
-    from: vi.fn(),
+    from,
     storage: {
-      from: vi.fn(() => ({
-        upload: vi.fn(),
-        remove: vi.fn(),
-        getPublicUrl: vi.fn(() => ({
-          data: { publicUrl: 'https://example.com/test.jpg' }
-        }))
-      }))
+      from: (bucket: string) => ({
+        getPublicUrl: (path: string) => ({ data: { publicUrl: `https://cdn.example.com/${bucket}/${path}` } })
+      })
     }
   }
 }));
 
-// Mock fetch for media downloads
-global.fetch = vi.fn();
+const fetchMedia = vi.fn<typeof fetch>();
+const uploadedUrl = 'https://cdn.example.com/media/test-image.jpg';
+type Row = Record<string, unknown>;
+
+// Keep imported posts for the optimization pass. Other tables start empty on every import.
+function setupDatabase(posts: Row[] = []) {
+  const insertError = vi.fn<(table: string) => { message: string } | null>(() => null);
+  const insert = vi.fn((table: string, value: Row | Row[]) => {
+    const error = insertError(table);
+    if (Array.isArray(value)) return { error };
+    const row = { ...value, id: table + '-1' };
+    if (!error && table === 'posts') posts.push(row);
+    return { select: () => ({ single: async () => ({ data: error ? null : row, error }) }) };
+  });
+
+  from.mockImplementation((table: string) => ({
+    select: () => ({
+      data: table === 'posts' ? posts : [],
+      error: null,
+      eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }),
+      or: async () => ({ data: [], error: null }),
+      ilike: (column: string, pattern: string) => ({
+        order: () => ({
+          limit: () => ({
+            maybeSingle: async () => ({
+              data: table === 'media_assets' && column === 'filename' && pattern === '%old-image.jpg%'
+                ? { storage_path: 'optimized-image.jpg' }
+                : null,
+              error: null
+            })
+          })
+        })
+      })
+    }),
+    insert: (value: Row | Row[]) => insert(table, value),
+    delete: () => ({ eq: async () => ({ error: null }) }),
+    update: (changes: Row) => ({
+      eq: async (key: string, value: string) => {
+        const post = posts.find((row) => row[key] === value);
+        if (!post || table !== 'posts') throw new Error('Unexpected update target');
+        Object.assign(post, changes);
+        return { error: null };
+      }
+    })
+  }));
+  return { posts, insert, insertError };
+}
 
 // Sample WXR data for testing
 const sampleWXRContent = `<?xml version="1.0" encoding="UTF-8" ?>
@@ -155,32 +190,37 @@ const sampleWXRContent = `<?xml version="1.0" encoding="UTF-8" ?>
 </channel>
 </rss>`;
 
-/**
- * NOTE: This entire suite is skipped while we rethink end-to-end coverage for
- * the migration pipeline. The current implementation depends on Sharp and real
- * binary fixtures which aren't available in CI, causing persistent failures.
- */
-describe.skip('WordPress Migration Integration Tests', () => {
+describe('WordPress Migration Integration Tests', () => {
   let migrationService: WordPressMigrationService;
   let wxrParser: WXRParser;
   let mediaOptimizer: AdvancedMediaOptimizer;
   let imageAnalyzer: ImageAnalysisService;
+  let database: ReturnType<typeof setupDatabase>;
+  let jpeg: Buffer;
+
+  beforeAll(async () => {
+    jpeg = await sharp({
+      create: { width: 2400, height: 600, channels: 3, background: '#526e99' }
+    }).jpeg().toBuffer();
+  });
 
   beforeEach(() => {
-    lookupMock.mockResolvedValue([
-      { address: '93.184.216.34', family: 4 }
-    ]);
+    vi.clearAllMocks();
+    lookup.mockResolvedValue([{ address: '93.184.216.34', family: 4 }]);
+    fetchMedia.mockImplementation(async () => new Response(new Uint8Array(jpeg), {
+      headers: { 'Content-Type': 'image/jpeg' }
+    }));
+    vi.stubGlobal('fetch', fetchMedia);
+    uploadMedia.mockResolvedValue({ original: { id: 'media-1', url: uploadedUrl } });
+    database = setupDatabase();
     migrationService = new WordPressMigrationService();
     wxrParser = new WXRParser();
     mediaOptimizer = new AdvancedMediaOptimizer();
     imageAnalyzer = new ImageAnalysisService();
-    
-    // Reset mocks
-    vi.clearAllMocks();
   });
 
   afterEach(() => {
-    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   describe('WXR Parser', () => {
@@ -225,27 +265,11 @@ describe.skip('WordPress Migration Integration Tests', () => {
 
   describe('Image Analysis Service', () => {
     it('should analyze image and detect optimization opportunities', async () => {
-      // Mock image buffer (simplified)
-      const mockBuffer = Buffer.from('fake-image-data');
-      
-      // Mock sharp
-      const mockSharp = {
-        metadata: vi.fn().mockResolvedValue({
-          width: 3000,
-          height: 2000,
-          format: 'jpeg'
-        }),
-        stats: vi.fn().mockResolvedValue({
-          entropy: 7.5
-        })
-      };
-
-      vi.doMock('sharp', () => vi.fn(() => mockSharp));
-
-      const result = await imageAnalyzer.analyzeImage(mockBuffer, 'large-image.jpg');
+      const result = await imageAnalyzer.analyzeImage(jpeg, 'large-image.jpg');
 
       expect(result.isOversized).toBe(true);
-      expect(result.recommendedOptimizations).toHaveLength(2); // Size and format optimizations
+      expect(result.dimensions).toEqual({ width: 2400, height: 600 });
+      expect(result.recommendedOptimizations.map((item) => item.type)).toEqual(['size', 'format']);
       expect(result.potentialSavings).toBeGreaterThan(0);
     });
 
@@ -263,30 +287,6 @@ describe.skip('WordPress Migration Integration Tests', () => {
   });
 
   describe('Advanced Media Optimizer', () => {
-    beforeEach(() => {
-      // Mock fetch for media download
-      (global.fetch as any).mockResolvedValue({
-        ok: true,
-        arrayBuffer: () => Promise.resolve(new ArrayBuffer(1024 * 100)) // 100KB mock image
-      });
-
-      // Mock sharp operations
-      const mockSharp = {
-        metadata: vi.fn().mockResolvedValue({
-          width: 1200,
-          height: 800,
-          format: 'jpeg'
-        }),
-        resize: vi.fn().mockReturnThis(),
-        jpeg: vi.fn().mockReturnThis(),
-        webp: vi.fn().mockReturnThis(),
-        avif: vi.fn().mockReturnThis(),
-        toBuffer: vi.fn().mockResolvedValue(Buffer.from('optimized-image-data'))
-      };
-
-      vi.doMock('sharp', () => vi.fn(() => mockSharp));
-    });
-
     it('should optimize media during migration', async () => {
       const result = await mediaOptimizer.optimizeMediaDuringMigration(
         'https://example.com/wp-content/uploads/2024/01/test-image.jpg',
@@ -295,18 +295,16 @@ describe.skip('WordPress Migration Integration Tests', () => {
       );
 
       expect(result.originalUrl).toBe('https://example.com/wp-content/uploads/2024/01/test-image.jpg');
-      expect(result.optimizedVersions.length).toBeGreaterThan(0);
-      expect(result.totalSizeSavings).toBeGreaterThanOrEqual(0);
-      expect(result.analysis).toBeDefined();
-      expect(result.cdnUrls).toBeDefined();
+      expect(result.primaryUrl).toBe(uploadedUrl);
+      expect(result.totalSizeSavings).toBeGreaterThan(0);
+      expect(uploadMedia).toHaveBeenCalledOnce();
+      const { file } = uploadMedia.mock.calls[0][0];
+      const metadata = await sharp(Buffer.from(await file.arrayBuffer())).metadata();
+      expect(metadata).toMatchObject({ format: 'jpeg', width: 1920, height: 480 });
     });
 
     it('should handle media optimization failures gracefully', async () => {
-      // Mock fetch failure
-      (global.fetch as any).mockResolvedValue({
-        ok: false,
-        statusText: 'Not Found'
-      });
+      fetchMedia.mockResolvedValueOnce(new Response(null, { status: 404, statusText: 'Not Found' }));
 
       await expect(
         mediaOptimizer.optimizeMediaDuringMigration(
@@ -318,46 +316,6 @@ describe.skip('WordPress Migration Integration Tests', () => {
   });
 
   describe('WordPress Migration Service', () => {
-    beforeEach(() => {
-      // Mock successful database operations
-      const mockSupabaseResponse = {
-        data: null,
-        error: null
-      };
-
-      const queryBuilder = {
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            single: vi.fn().mockResolvedValue(mockSupabaseResponse),
-            maybeSingle: vi.fn().mockResolvedValue(mockSupabaseResponse)
-          })
-        }),
-        insert: vi.fn().mockReturnValue({
-          select: vi.fn().mockReturnValue({
-            single: vi.fn().mockResolvedValue({ data: { id: 'test-id' }, error: null }),
-            maybeSingle: vi.fn().mockResolvedValue({ data: { id: 'test-id' }, error: null })
-          })
-        }),
-        update: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            select: vi.fn().mockReturnValue({
-              single: vi.fn().mockResolvedValue({ data: { id: 'test-id' }, error: null }),
-              maybeSingle: vi.fn().mockResolvedValue({ data: { id: 'test-id' }, error: null })
-            })
-          })
-        }),
-        delete: vi.fn().mockReturnValue({
-          eq: vi.fn().mockResolvedValue({ data: null, error: null })
-        }),
-        limit: vi.fn().mockReturnValue({
-          maybeSingle: vi.fn().mockResolvedValue(mockSupabaseResponse)
-        })
-      };
-
-      (supabase.from as any).mockReturnValue(queryBuilder);
-      (supabaseAdmin.from as any).mockReturnValue(queryBuilder);
-    });
-
     it('should import WordPress data successfully', async () => {
       const file = new File([sampleWXRContent], 'export.xml', { type: 'text/xml' });
       
@@ -367,13 +325,14 @@ describe.skip('WordPress Migration Integration Tests', () => {
         generateAltText: true
       });
 
+      expect(result.errors).toEqual([]);
       expect(result.success).toBe(true);
-      expect(result.summary.postsProcessed).toBe(1);
-      expect(result.summary.authorsProcessed).toBe(1);
-      expect(result.summary.categoriesProcessed).toBe(1);
-      expect(result.summary.tagsProcessed).toBe(1);
-      expect(result.summary.mediaProcessed).toBe(1);
-      expect(result.urlMappings.length).toBeGreaterThan(0);
+      expect(result.summary).toMatchObject({
+        postsImported: 1, authorsImported: 1, categoriesImported: 1, tagsImported: 1, mediaImported: 1
+      });
+      expect(database.insert).toHaveBeenCalledWith('post_categories', [{ post_id: 'posts-1', category_id: 'categories-1' }]);
+      expect(database.insert).toHaveBeenCalledWith('post_tags', [{ post_id: 'posts-1', tag_id: 'tags-1' }]);
+      expect(database.posts[0]).toMatchObject({ author_id: 'authors-1', content: expect.stringContaining(uploadedUrl) });
     });
 
     it('should generate URL mappings for redirects', async () => {
@@ -386,135 +345,75 @@ describe.skip('WordPress Migration Integration Tests', () => {
       const postMapping = result.urlMappings.find(m => m.type === 'post');
       expect(postMapping).toBeDefined();
       expect(postMapping?.originalUrl).toBe('https://example.com/2024/01/01/test-blog-post/');
-      expect(postMapping?.newUrl).toBe('https://newsite.com/blog/test-blog-post');
+      expect(postMapping?.newUrl).toBe('https://newsite.com/blog/test-blog-post/');
       expect(postMapping?.redirectStatus).toBe(301);
     });
 
     it('should handle migration errors gracefully', async () => {
-      // Mock database error
-      const errorQueryBuilder = {
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            single: vi.fn().mockResolvedValue({ data: null, error: { message: 'Database error' } }),
-            maybeSingle: vi.fn().mockResolvedValue({ data: null, error: { message: 'Database error' } })
-          })
-        }),
-        insert: vi.fn().mockReturnValue({
-          select: vi.fn().mockReturnValue({
-            single: vi.fn().mockResolvedValue({ data: null, error: { message: 'Insert failed' } }),
-            maybeSingle: vi.fn().mockResolvedValue({ data: null, error: { message: 'Insert failed' } })
-          })
-        }),
-        update: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            select: vi.fn().mockReturnValue({
-              single: vi.fn().mockResolvedValue({ data: null, error: { message: 'Update failed' } }),
-              maybeSingle: vi.fn().mockResolvedValue({ data: null, error: { message: 'Update failed' } })
-            })
-          })
-        }),
-        delete: vi.fn().mockReturnValue({
-          eq: vi.fn().mockResolvedValue({ data: null, error: { message: 'Delete failed' } })
-        }),
-        limit: vi.fn().mockReturnValue({
-          maybeSingle: vi.fn().mockResolvedValue({ data: null, error: { message: 'Database error' } })
-        })
-      };
-
-      (supabase.from as any).mockReturnValue(errorQueryBuilder);
-      (supabaseAdmin.from as any).mockReturnValue(errorQueryBuilder);
-
+      database.insertError.mockImplementation(() => ({ message: 'Insert failed' }));
       const file = new File([sampleWXRContent], 'export.xml', { type: 'text/xml' });
-      
       const result = await migrationService.importFromWXR(file);
 
       expect(result.success).toBe(false);
-      expect(result.errors.length).toBeGreaterThan(0);
+      expect(result.errors).toContainEqual(expect.objectContaining({
+        type: 'author', message: expect.stringContaining('Insert failed')
+      }));
+      expect(result.summary.postsImported).toBe(0);
     });
   });
 
   describe('Post-Migration Optimization', () => {
     beforeEach(() => {
-      // Mock posts data
-      const mockPosts = [
-        {
-          id: 'post-1',
-          title: 'Test Post',
-          content: '![Old Image](https://example.com/wp-content/uploads/2024/01/old-image.jpg)\n\n[Broken Link](https://example.com/old-post/)',
-          slug: 'test-post'
-        }
-      ];
-
-      (supabase.from as any).mockReturnValue({
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockResolvedValue({ data: mockPosts, error: null }),
-          or: vi.fn().mockResolvedValue({ data: [], error: null }),
-          ilike: vi.fn().mockReturnValue({
-            single: vi.fn().mockResolvedValue({ 
-              data: { storage_path: 'uploads/optimized-image.jpg' }, 
-              error: null 
-            })
-          })
-        }),
-        update: vi.fn().mockReturnValue({
-          eq: vi.fn().mockResolvedValue({ data: null, error: null })
-        })
-      });
+      database = setupDatabase([{
+        id: 'post-1',
+        title: 'Test Post',
+        excerpt: 'Test excerpt',
+        content: [
+          '![Old Image](https://example.com/wp-content/uploads/2024/01/old-image.jpg)',
+          '[Related](https://example.com/2024/01/02/test-post/)',
+          '[Missing](https://example.com/2024/01/02/missing-post/)'
+        ].join('\n\n'),
+        slug: 'test-post'
+      }]);
     });
 
     it('should run complete post-migration optimization', async () => {
       const result = await postMigrationOptimizer.runPostMigrationOptimization();
 
-      expect(result.contentScanned).toBeGreaterThan(0);
-      expect(result.processingTime).toBeGreaterThan(0);
-      expect(result.issues).toBeDefined();
-      expect(result.recommendations).toBeDefined();
+      expect(result).toMatchObject({ contentScanned: 1, imageUrlsUpdated: 1, brokenLinksFixed: 1, seoIssuesFixed: 3 });
+      expect(result.issues).not.toContainEqual(expect.objectContaining({ type: 'system' }));
+      expect(database.posts[0].content).toContain('[Related](/articles/test-post/)');
+      expect(database.posts[0].content).toContain('https://cdn.example.com/media/optimized-image.jpg');
     });
 
     it('should update image URLs in content', async () => {
       const result = await postMigrationOptimizer.scanAndUpdateImageUrls();
 
-      expect(result.postsScanned).toBeGreaterThan(0);
-      expect(result.urlsUpdated).toBeGreaterThanOrEqual(0);
+      expect(result).toEqual({ postsScanned: 1, urlsUpdated: 1 });
+      expect(database.posts[0].content).toContain('![Old Image](https://cdn.example.com/media/optimized-image.jpg)');
     });
 
     it('should detect and repair broken links', async () => {
       const result = await postMigrationOptimizer.detectAndRepairBrokenLinks();
 
-      expect(result.linksFixed).toBeGreaterThanOrEqual(0);
-      expect(result.issues).toBeDefined();
+      expect(result.linksFixed).toBe(1);
+      expect(result.issues).toMatchObject([{ type: 'broken-link', message: expect.stringContaining('missing-post') }]);
+      expect(database.posts[0].content).toContain('[Related](/articles/test-post/)');
     });
 
     it('should generate SEO audit report', async () => {
       const result = await postMigrationOptimizer.generateSEOAuditReport();
 
-      expect(result.issuesFixed).toBeGreaterThanOrEqual(0);
-      expect(result.recommendations).toBeDefined();
+      expect(result.issuesFixed).toBe(3);
+      expect(result.recommendations).toMatchObject([{ postId: 'post-1' }]);
+      expect(database.posts[0].seo_metadata).toMatchObject({
+        metaTitle: 'Test Post', metaDescription: 'Test excerpt', canonicalUrl: '/articles/test-post/'
+      });
     });
   });
 
   describe('End-to-End Migration Flow', () => {
     it('should complete full migration workflow', async () => {
-      // Mock all necessary dependencies
-      (global.fetch as any).mockResolvedValue({
-        ok: true,
-        arrayBuffer: () => Promise.resolve(new ArrayBuffer(1024 * 50))
-      });
-
-      const mockSupabaseSuccess = { data: { id: 'test-id' }, error: null };
-      (supabase.from as any).mockReturnValue({
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            single: vi.fn().mockResolvedValue({ data: null, error: null })
-          })
-        }),
-        insert: vi.fn().mockReturnValue({
-          select: vi.fn().mockReturnValue({
-            single: vi.fn().mockResolvedValue(mockSupabaseSuccess)
-          })
-        })
-      });
-
       const file = new File([sampleWXRContent], 'export.xml', { type: 'text/xml' });
       
       // Step 1: Import WordPress data
@@ -522,88 +421,69 @@ describe.skip('WordPress Migration Integration Tests', () => {
         includeDrafts: false,
         optimizeImages: true,
         generateAltText: true,
+        articleBasePath: 'articles',
         newBaseUrl: 'https://newsite.com'
       });
 
+      expect(migrationResult.errors).toEqual([]);
       expect(migrationResult.success).toBe(true);
-      expect(migrationResult.summary.totalProcessingTime).toBeGreaterThan(0);
+      expect(migrationResult.optimizationReport.totalFilesProcessed).toBe(1);
+      expect(migrationResult.urlMappings).toContainEqual(expect.objectContaining({
+        type: 'post', newUrl: 'https://newsite.com/articles/test-blog-post/'
+      }));
 
-      // Step 2: Run post-migration optimization
       const optimizationResult = await postMigrationOptimizer.runPostMigrationOptimization();
-
-      expect(optimizationResult.processingTime).toBeGreaterThan(0);
-
-      // Verify complete workflow
-      expect(migrationResult.urlMappings.length).toBeGreaterThan(0);
-      expect(migrationResult.optimizationReport.totalFilesProcessed).toBeGreaterThanOrEqual(0);
+      expect(optimizationResult.contentScanned).toBe(1);
+      expect(optimizationResult.issues).not.toContainEqual(expect.objectContaining({ type: 'system' }));
+      expect(database.posts[0].content).toContain(uploadedUrl);
+      expect(database.posts[0].seo_metadata).toMatchObject({ canonicalUrl: '/articles/test-blog-post/' });
     });
 
     it('should handle partial failures in migration workflow', async () => {
-      // Mock partial failure scenario
-      (global.fetch as any).mockRejectedValue(new Error('Network error'));
-
+      fetchMedia.mockRejectedValueOnce(new Error('Network error'));
       const file = new File([sampleWXRContent], 'export.xml', { type: 'text/xml' });
-      
       const result = await migrationService.importFromWXR(file);
 
-      // Should still complete with errors reported
-      expect(result.errors.length).toBeGreaterThan(0);
-      expect(result.summary.totalProcessingTime).toBeGreaterThan(0);
+      expect(result.success).toBe(false);
+      expect(result.errors).toMatchObject([{ type: 'media', id: 2, message: expect.stringContaining('Network error') }]);
+      expect(result.summary).toMatchObject({ postsImported: 1, mediaImported: 0 });
+      expect(database.posts[0].content).toContain('https://example.com/wp-content/uploads/2024/01/test-image.jpg');
     });
   });
 
   describe('Progress Tracking and Error Reporting', () => {
     it('should track migration progress accurately', async () => {
       const file = new File([sampleWXRContent], 'export.xml', { type: 'text/xml' });
-      
-      const result = await migrationService.importFromWXR(file);
+      const progress = vi.fn<(event: MigrationProgressUpdate) => void>();
+      const result = await migrationService.importFromWXR(file, {}, progress);
 
-      expect(result.summary.postsProcessed).toBe(1);
-      expect(result.summary.authorsProcessed).toBe(1);
-      expect(result.summary.categoriesProcessed).toBe(1);
-      expect(result.summary.tagsProcessed).toBe(1);
-      expect(result.summary.mediaProcessed).toBe(1);
-      expect(result.summary.totalProcessingTime).toBeGreaterThan(0);
+      expect(result.success).toBe(true);
+      expect(progress).toHaveBeenCalledWith(expect.objectContaining({ stage: 'parse', percent: 0 }));
+      const ticks = progress.mock.calls.map(([event]) => event).filter((event) => event.status === 'progress');
+      expect(ticks.map((event) => event.percent)).toEqual([20, 40, 60, 80, 100]);
+      expect(progress).toHaveBeenLastCalledWith(expect.objectContaining({ stage: 'complete', percent: 100 }));
     });
 
     it('should provide detailed error reporting', async () => {
-      // Mock database errors
-      (supabase.from as any).mockReturnValue({
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            single: vi.fn().mockResolvedValue({ data: null, error: null })
-          })
-        }),
-        insert: vi.fn().mockReturnValue({
-          select: vi.fn().mockReturnValue({
-            single: vi.fn().mockResolvedValue({ 
-              data: null, 
-              error: { message: 'Unique constraint violation' } 
-            })
-          })
-        })
-      });
-
+      database.insertError.mockImplementation((table) => table === 'posts' ? { message: 'Unique constraint violation' } : null);
       const file = new File([sampleWXRContent], 'export.xml', { type: 'text/xml' });
-      
       const result = await migrationService.importFromWXR(file);
 
-      expect(result.errors.length).toBeGreaterThan(0);
-      expect(result.errors[0]).toHaveProperty('type');
-      expect(result.errors[0]).toHaveProperty('message');
-      expect(result.errors[0]).toHaveProperty('id');
+      expect(result.errors).toMatchObject([{
+        type: 'post', id: 1, message: 'Post import failed: Unique constraint violation'
+      }]);
+      expect(result.summary).toMatchObject({ postsImported: 0, mediaImported: 1 });
     });
 
     it('should provide optimization recommendations', async () => {
       const file = new File([sampleWXRContent], 'export.xml', { type: 'text/xml' });
-      
-      const result = await migrationService.importFromWXR(file, {
-        optimizeImages: true
-      });
+      const result = await migrationService.importFromWXR(file, { optimizeImages: true });
 
-      expect(result.optimizationReport).toBeDefined();
-      expect(result.optimizationReport.recommendations).toBeDefined();
-      expect(result.optimizationReport.totalFilesProcessed).toBeGreaterThanOrEqual(0);
+      expect(result.optimizationReport).toMatchObject({
+        totalFilesProcessed: 1, oversizedImagesOptimized: 1, totalSizeBefore: jpeg.byteLength,
+        recommendations: [{ type: 'size', affectedFiles: 1 }]
+      });
+      expect(result.optimizationReport.sizeSavings).toBeGreaterThan(0);
     });
   });
 });

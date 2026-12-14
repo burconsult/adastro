@@ -1,4 +1,5 @@
 import { XMLParser } from 'fast-xml-parser';
+import { migrationErrorMessage } from './errors.js';
 import type {
   WordPressAttachment,
   WordPressAuthor,
@@ -54,7 +55,7 @@ export class WXRParser {
         attachments: this.extractAttachments(items)
       };
     } catch (error) {
-      throw new Error(`WXR parsing failed: ${error.message}`);
+      throw new Error(`WXR parsing failed: ${migrationErrorMessage(error)}`);
     }
   }
 

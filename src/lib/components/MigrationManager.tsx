@@ -426,7 +426,6 @@ export default function MigrationManager() {
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let buffer = '';
-        let finalResult: MigrationResult | null = null;
         let streamError: string | null = null;
 
         const processLine = (line: string) => {
@@ -455,7 +454,7 @@ export default function MigrationManager() {
           }
 
           if (parsed.type === 'result') {
-            finalResult = parsed.data as MigrationResult;
+            const finalResult = parsed.data as MigrationResult;
             if (finalResult?.redirectMappings?.length) {
               const downloadPayload = JSON.stringify(finalResult.redirectMappings, null, 2);
               if (redirectUrl) URL.revokeObjectURL(redirectUrl);
@@ -494,14 +493,6 @@ export default function MigrationManager() {
 
         if (streamError) {
           throw new Error(streamError);
-        }
-
-        if (finalResult) {
-          renderSummary(finalResult.summary);
-          renderOptimization(finalResult.optimizationReport);
-          renderPostMigrationReport(finalResult.postMigrationReport);
-          renderMessages(warningsBlock, finalResult.warnings, 'Warnings', 'warn');
-          renderMessages(errorsBlock, finalResult.errors, 'Errors', 'error');
         }
 
         if (rollbackSafe && undoButton) {

@@ -11,9 +11,9 @@ vi.mock('@/lib/auth/auth-helpers', () => ({
 }));
 
 vi.mock('@/lib/services/settings-service', () => ({
-  SettingsService: vi.fn().mockImplementation(() => ({
-    getSetting: mocks.getSetting
-  }))
+  SettingsService: vi.fn(class {
+    getSetting = mocks.getSetting;
+  })
 }));
 
 vi.mock('@/lib/supabase', () => ({

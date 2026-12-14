@@ -24,10 +24,10 @@ vi.mock('@/lib/security/request-guards', () => ({
 }));
 
 vi.mock('@/lib/services/settings-service', () => ({
-  SettingsService: vi.fn(() => ({
-    getSetting: mocks.getSetting,
-    getSettings: mocks.getSettings
-  }))
+  SettingsService: class {
+    getSetting = mocks.getSetting;
+    getSettings = mocks.getSettings;
+  }
 }));
 
 vi.mock('@/lib/supabase', () => ({

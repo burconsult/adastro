@@ -173,8 +173,10 @@ export class PostRepository extends BaseRepository<BlogPost, CreatePost, UpdateP
     };
   }
 
+  mapToDatabase(data: CreatePost): CreatePostData;
+  mapToDatabase(data: UpdatePost): UpdatePostData;
   mapToDatabase(data: CreatePost | UpdatePost): CreatePostData | UpdatePostData {
-    const mapped: any = {};
+    const mapped: UpdatePostData = {};
 
     if ('title' in data && data.title !== undefined) mapped.title = data.title;
     if ('slug' in data && data.slug !== undefined) mapped.slug = data.slug;
@@ -426,20 +428,17 @@ export class PostRepository extends BaseRepository<BlogPost, CreatePost, UpdateP
 
     return this.db.executeArrayQuery(
       async (client) => {
-        const result = await (client as any).rpc('process_scheduled_posts', {
+        const result = await client.rpc('process_scheduled_posts', {
           batch_size: normalizedBatchSize
         });
 
-        if (result.data) {
-          result.data = result.data.map((row: any) => ({
-            scheduleId: row.processed_schedule_id,
-            postId: row.processed_post_id,
-            outcome: row.outcome,
-            error: row.processing_error || undefined
-          }));
-        }
-
-        return result;
+        const data = result.data?.map(row => ({
+          scheduleId: row.processed_schedule_id,
+          postId: row.processed_post_id,
+          outcome: row.outcome,
+          error: row.processing_error || undefined
+        }));
+        return { data: data ?? null, error: result.error };
       },
       'process scheduled posts'
     );
@@ -458,11 +457,7 @@ export class PostRepository extends BaseRepository<BlogPost, CreatePost, UpdateP
             .eq('locale', normalizedLocale)
             .maybeSingle();
 
-          if (result.data) {
-            result.data = this.mapFromDatabase(result.data);
-          }
-
-          return result;
+          return { data: result.data ? this.mapFromDatabase(result.data) : null, error: result.error };
         },
         'findBySlug posts'
       );
@@ -480,11 +475,7 @@ export class PostRepository extends BaseRepository<BlogPost, CreatePost, UpdateP
           .order('created_at', { ascending: false })
           .limit(1);
 
-        if (result.data) {
-          result.data = result.data.map((row) => this.mapFromDatabase(row));
-        }
-
-        return result;
+        return { data: result.data?.map(row => this.mapFromDatabase(row)) ?? null, error: result.error };
       },
       'findBySlug posts fallback'
     );
@@ -510,11 +501,7 @@ export class PostRepository extends BaseRepository<BlogPost, CreatePost, UpdateP
           .eq('slug', slug)
           .in('locale', normalizedLocales);
 
-        if (result.data) {
-          result.data = result.data.map((row) => this.mapFromDatabase(row));
-        }
-
-        return result;
+        return { data: result.data?.map(row => this.mapFromDatabase(row)) ?? null, error: result.error };
       },
       'findBySlugInLocales posts'
     );
@@ -570,11 +557,7 @@ export class PostRepository extends BaseRepository<BlogPost, CreatePost, UpdateP
           .order('version_number', { ascending: false })
           .limit(normalizedLimit);
 
-        if (result.data) {
-          result.data = result.data.map((row) => this.mapVersionFromDatabase(row));
-        }
-
-        return result;
+        return { data: result.data?.map(row => this.mapVersionFromDatabase(row)) ?? null, error: result.error };
       },
       'find post versions'
     );
@@ -597,11 +580,7 @@ export class PostRepository extends BaseRepository<BlogPost, CreatePost, UpdateP
           .eq('post_id', postId)
           .maybeSingle();
 
-        if (result.data) {
-          result.data = this.mapVersionFromDatabase(result.data);
-        }
-
-        return result;
+        return { data: result.data ? this.mapVersionFromDatabase(result.data) : null, error: result.error };
       },
       'find post version'
     );
@@ -658,7 +637,7 @@ export class PostRepository extends BaseRepository<BlogPost, CreatePost, UpdateP
   private async createVersion(post: BlogPost, actorAuthorId?: string | null): Promise<void> {
     await this.db.executeQuery(
       async (client) => {
-        return (client as any).rpc('create_post_version', {
+        return client.rpc('create_post_version', {
           target_post_id: post.id,
           version_snapshot: this.toSnapshot(post),
           actor_author_id: actorAuthorId ?? null
@@ -798,11 +777,7 @@ export class PostRepository extends BaseRepository<BlogPost, CreatePost, UpdateP
 
         const result = await query;
 
-        if (result.data) {
-          result.data = result.data.map((row) => this.mapFromDatabase(row));
-        }
-
-        return result;
+        return { data: result.data?.map(row => this.mapFromDatabase(row)) ?? null, error: result.error };
       },
       'findWithFilters posts'
     );
@@ -913,14 +888,10 @@ export class PostRepository extends BaseRepository<BlogPost, CreatePost, UpdateP
           `)
           .eq('post_id', postId);
 
-        if (result.data) {
-          result.data = result.data
-            .map((row: any) => row.categories)
-            .filter(Boolean)
-            .map((row) => this.categoryRepo.mapFromDatabase(row));
-        }
-
-        return result;
+        const data = result.data?.flatMap(row =>
+          row.categories ? [this.categoryRepo.mapFromDatabase(row.categories)] : []
+        );
+        return { data: data ?? null, error: result.error };
       },
       'getPostCategories'
     );
@@ -936,14 +907,10 @@ export class PostRepository extends BaseRepository<BlogPost, CreatePost, UpdateP
           `)
           .eq('post_id', postId);
 
-        if (result.data) {
-          result.data = result.data
-            .map((row: any) => row.tags)
-            .filter(Boolean)
-            .map((row) => this.tagRepo.mapFromDatabase(row));
-        }
-
-        return result;
+        const data = result.data?.flatMap(row =>
+          row.tags ? [this.tagRepo.mapFromDatabase(row.tags)] : []
+        );
+        return { data: data ?? null, error: result.error };
       },
       'getPostTags'
     );

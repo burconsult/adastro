@@ -138,11 +138,7 @@ export class CategoryRepository extends BaseRepository<Category, CreateCategory,
           .select('*')
           .single();
 
-        if (result.data) {
-          result.data = this.mapFromDatabase(result.data);
-        }
-
-        return result;
+        return { data: result.data ? this.mapFromDatabase(result.data) : null, error: result.error };
       },
       'update categories'
     );
@@ -157,11 +153,7 @@ export class CategoryRepository extends BaseRepository<Category, CreateCategory,
           .eq('slug', slug)
           .single();
         
-        if (result.data) {
-          result.data = this.mapFromDatabase(result.data);
-        }
-        
-        return result;
+        return { data: result.data ? this.mapFromDatabase(result.data) : null, error: result.error };
       },
       'findBySlug categories'
     );
@@ -192,11 +184,7 @@ export class CategoryRepository extends BaseRepository<Category, CreateCategory,
 
         const result = await query;
         
-        if (result.data) {
-          result.data = result.data.map(row => this.mapFromDatabase(row));
-        }
-        
-        return result;
+        return { data: result.data?.map(row => this.mapFromDatabase(row)) ?? null, error: result.error };
       },
       'findByParentId categories'
     );
@@ -222,17 +210,14 @@ export class CategoryRepository extends BaseRepository<Category, CreateCategory,
           .range(offset, offset + limit - 1)
           .order('name');
 
-        if (result.data) {
-          result.data = result.data.map((row: any) => {
-            const category = this.mapFromDatabase(row);
-            return {
-              ...category,
-              postCount: category.postCount ?? 0,
-            };
-          });
-        }
-
-        return result;
+        const data = result.data?.map(row => {
+          const category = this.mapFromDatabase(row);
+          return {
+            ...category,
+            postCount: category.postCount ?? 0,
+          };
+        });
+        return { data: data ?? null, error: result.error };
       },
       'findAllWithStats categories'
     );
@@ -251,11 +236,7 @@ export class CategoryRepository extends BaseRepository<Category, CreateCategory,
           .range(offset, offset + limit - 1)
           .order('name');
         
-        if (result.data) {
-          result.data = result.data.map((row: any) => this.mapFromDatabase(row));
-        }
-        
-        return result;
+        return { data: result.data?.map(row => this.mapFromDatabase(row)) ?? null, error: result.error };
       },
       'search categories'
     );

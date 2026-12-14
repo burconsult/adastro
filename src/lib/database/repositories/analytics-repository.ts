@@ -129,11 +129,7 @@ export class AnalyticsRepository extends BaseRepository<AnalyticsEvent, CreateAn
 
         const result = await query;
         
-        if (result.data) {
-          result.data = result.data.map(row => this.mapFromDatabase(row));
-        }
-        
-        return result;
+        return { data: result.data?.map(row => this.mapFromDatabase(row)) ?? null, error: result.error };
       },
       'findByFilter analytics_events'
     );
@@ -144,11 +140,10 @@ export class AnalyticsRepository extends BaseRepository<AnalyticsEvent, CreateAn
     startDate?: Date,
     endDate?: Date
   ): Promise<{ eventType: string; count: number }[]> {
-    const result = await this.db.executeQuery(
-      async (client) => {
-        let query = client
-          .from('analytics_events')
-          .select('event_type, count(*)', { count: 'exact' });
+    const counts = await this.countGroups(
+      'getEventCounts analytics_events',
+      (client, options) => {
+        let query = client.from('analytics_events').select('event_type', options);
 
         if (eventType) {
           query = query.eq('event_type', eventType);
@@ -162,15 +157,12 @@ export class AnalyticsRepository extends BaseRepository<AnalyticsEvent, CreateAn
           query = query.lte('created_at', endDate.toISOString());
         }
 
-        return query.group('event_type');
+        return query;
       },
-      'getEventCounts analytics_events'
+      row => row.event_type
     );
 
-    return result.map((row: any) => ({
-      eventType: row.event_type,
-      count: row.count
-    }));
+    return Array.from(counts, ([eventType, count]) => ({ eventType, count }));
   }
 
   async getTopEntities(
@@ -179,11 +171,10 @@ export class AnalyticsRepository extends BaseRepository<AnalyticsEvent, CreateAn
     startDate?: Date,
     endDate?: Date
   ): Promise<{ entityId: string; count: number }[]> {
-    const result = await this.db.executeQuery(
-      async (client) => {
-        let query = client
-          .from('analytics_events')
-          .select('entity_id, count(*)', { count: 'exact' })
+    const counts = await this.countGroups(
+      'getTopEntities analytics_events',
+      (client, options) => {
+        let query = client.from('analytics_events').select('entity_id', options)
           .eq('entity_type', entityType)
           .not('entity_id', 'is', null);
 
@@ -195,18 +186,14 @@ export class AnalyticsRepository extends BaseRepository<AnalyticsEvent, CreateAn
           query = query.lte('created_at', endDate.toISOString());
         }
 
-        return query
-          .group('entity_id')
-          .order('count', { ascending: false })
-          .limit(limit);
+        return query;
       },
-      'getTopEntities analytics_events'
+      row => row.entity_id
     );
 
-    return result.map((row: any) => ({
-      entityId: row.entity_id,
-      count: row.count
-    }));
+    return Array.from(counts, ([entityId, count]) => ({ entityId, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, Math.max(limit, 0));
   }
 
   async getDailyStats(
@@ -217,11 +204,10 @@ export class AnalyticsRepository extends BaseRepository<AnalyticsEvent, CreateAn
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - days);
 
-    const result = await this.db.executeQuery(
-      async (client) => {
-        let query = client
-          .from('analytics_events')
-          .select('created_at::date as date, count(*)', { count: 'exact' })
+    const counts = await this.countGroups(
+      'getDailyStats analytics_events',
+      (client, options) => {
+        let query = client.from('analytics_events').select('created_at', options)
           .gte('created_at', startDate.toISOString())
           .lte('created_at', endDate.toISOString());
 
@@ -229,33 +215,28 @@ export class AnalyticsRepository extends BaseRepository<AnalyticsEvent, CreateAn
           query = query.eq('event_type', eventType);
         }
 
-        return query
-          .group('created_at::date')
-          .order('date', { ascending: true });
+        return query;
       },
-      'getDailyStats analytics_events'
+      row => new Date(row.created_at).toISOString().slice(0, 10)
     );
 
-    return result.map((row: any) => ({
-      date: row.date,
-      count: row.count
-    }));
+    return Array.from(counts, ([date, count]) => ({ date, count }))
+      .sort((a, b) => a.date.localeCompare(b.date));
   }
 
   async cleanupOldEvents(retentionDays = 365): Promise<number> {
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - retentionDays);
 
-    const result = await this.db.executeQuery(
+    return this.db.executeQuery<number>(
       async (client) => {
-        return client
+        const { count, error } = await client
           .from('analytics_events')
-          .delete()
+          .delete({ count: 'exact' })
           .lt('created_at', cutoffDate.toISOString());
+        return { data: count, error };
       },
       'cleanupOldEvents analytics_events'
     );
-
-    return result.count || 0;
   }
 }
