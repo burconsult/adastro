@@ -216,9 +216,31 @@ $$;
 REVOKE EXECUTE ON FUNCTION public.exec_sql(text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.exec_sql(text) TO service_role;
 
+-- Keep this schema outside the Data API. Policies bind functions by OID, so
+-- callers need EXECUTE for the policy expression but no direct schema access.
+CREATE SCHEMA IF NOT EXISTS adastro_private;
+REVOKE ALL ON SCHEMA adastro_private FROM PUBLIC, anon, authenticated, service_role;
+GRANT USAGE ON SCHEMA adastro_private TO service_role;
+
+-- Preserve policy bindings, including storage policies left by a local reset.
+-- An unexpected second copy in the destination must abort the transaction.
+DO $$
+BEGIN
+  IF to_regprocedure('public.media_storage_bucket()') IS NOT NULL THEN
+    ALTER FUNCTION public.media_storage_bucket() SET SCHEMA adastro_private;
+  END IF;
+  IF to_regprocedure('public.migration_uploads_bucket()') IS NOT NULL THEN
+    ALTER FUNCTION public.migration_uploads_bucket() SET SCHEMA adastro_private;
+  END IF;
+  IF to_regprocedure('public.current_author_id()') IS NOT NULL THEN
+    ALTER FUNCTION public.current_author_id() SET SCHEMA adastro_private;
+  END IF;
+END;
+$$;
+
 -- Storage bucket helpers keep bucket names configurable per installation while
 -- exposing only fixed, non-secret settings to storage policies.
-CREATE OR REPLACE FUNCTION public.media_storage_bucket()
+CREATE OR REPLACE FUNCTION adastro_private.media_storage_bucket()
 RETURNS text
 LANGUAGE sql
 STABLE
@@ -239,7 +261,7 @@ AS $$
   );
 $$;
 
-CREATE OR REPLACE FUNCTION public.migration_uploads_bucket()
+CREATE OR REPLACE FUNCTION adastro_private.migration_uploads_bucket()
 RETURNS text
 LANGUAGE sql
 STABLE
@@ -293,7 +315,7 @@ CREATE TRIGGER update_scheduled_posts_updated_at
   EXECUTE FUNCTION update_updated_at_column();
 
 -- Auth helpers
-CREATE OR REPLACE FUNCTION public.current_author_id()
+CREATE OR REPLACE FUNCTION adastro_private.current_author_id()
 RETURNS UUID
 LANGUAGE sql
 STABLE
@@ -339,6 +361,14 @@ SET search_path = ''
 AS $$
   SELECT public.current_role() IN ('admin', 'author');
 $$;
+
+REVOKE EXECUTE ON FUNCTION adastro_private.current_author_id() FROM PUBLIC, anon, authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION adastro_private.media_storage_bucket() FROM PUBLIC, anon, authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION adastro_private.migration_uploads_bucket() FROM PUBLIC, anon, authenticated, service_role;
+
+GRANT EXECUTE ON FUNCTION adastro_private.current_author_id() TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION adastro_private.media_storage_bucket() TO anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION adastro_private.migration_uploads_bucket() TO service_role;
 
 -- Column-level privacy
 REVOKE SELECT ON TABLE public.authors FROM anon, authenticated;
@@ -404,29 +434,29 @@ CREATE POLICY "Public can read published post tags" ON post_tags
 CREATE POLICY "Authors can read own posts" ON posts
   FOR SELECT USING (
     public.is_admin()
-    OR author_id = public.current_author_id()
+    OR author_id = adastro_private.current_author_id()
   );
 
 CREATE POLICY "Authors can insert own posts" ON posts
   FOR INSERT WITH CHECK (
     public.is_author()
-    AND author_id = public.current_author_id()
+    AND author_id = adastro_private.current_author_id()
   );
 
 CREATE POLICY "Authors can update own posts" ON posts
   FOR UPDATE USING (
     public.is_author()
-    AND author_id = public.current_author_id()
+    AND author_id = adastro_private.current_author_id()
   )
   WITH CHECK (
     public.is_author()
-    AND author_id = public.current_author_id()
+    AND author_id = adastro_private.current_author_id()
   );
 
 CREATE POLICY "Authors can delete own posts" ON posts
   FOR DELETE USING (
     public.is_author()
-    AND author_id = public.current_author_id()
+    AND author_id = adastro_private.current_author_id()
   );
 
 CREATE POLICY "Admin can manage posts" ON posts
@@ -454,7 +484,7 @@ CREATE POLICY "Authors can insert post categories" ON post_categories
     AND EXISTS (
       SELECT 1 FROM posts
       WHERE posts.id = post_categories.post_id
-        AND posts.author_id = public.current_author_id()
+        AND posts.author_id = adastro_private.current_author_id()
     )
   );
 
@@ -464,7 +494,7 @@ CREATE POLICY "Authors can delete post categories" ON post_categories
     AND EXISTS (
       SELECT 1 FROM posts
       WHERE posts.id = post_categories.post_id
-        AND posts.author_id = public.current_author_id()
+        AND posts.author_id = adastro_private.current_author_id()
     )
   );
 
@@ -477,7 +507,7 @@ CREATE POLICY "Authors can insert post tags" ON post_tags
     AND EXISTS (
       SELECT 1 FROM posts
       WHERE posts.id = post_tags.post_id
-        AND posts.author_id = public.current_author_id()
+        AND posts.author_id = adastro_private.current_author_id()
     )
   );
 
@@ -487,7 +517,7 @@ CREATE POLICY "Authors can delete post tags" ON post_tags
     AND EXISTS (
       SELECT 1 FROM posts
       WHERE posts.id = post_tags.post_id
-        AND posts.author_id = public.current_author_id()
+        AND posts.author_id = adastro_private.current_author_id()
     )
   );
 
@@ -500,7 +530,7 @@ CREATE POLICY "Authors can read own post versions" ON post_versions
     OR EXISTS (
       SELECT 1 FROM posts
       WHERE posts.id = post_versions.post_id
-        AND posts.author_id = public.current_author_id()
+        AND posts.author_id = adastro_private.current_author_id()
     )
   );
 
@@ -510,11 +540,11 @@ CREATE POLICY "Admin can delete post versions" ON post_versions
 CREATE POLICY "Authors can manage own media" ON media_assets
   FOR ALL USING (
     public.is_author()
-    AND uploaded_by = public.current_author_id()
+    AND uploaded_by = adastro_private.current_author_id()
   )
   WITH CHECK (
     public.is_author()
-    AND uploaded_by = public.current_author_id()
+    AND uploaded_by = adastro_private.current_author_id()
   );
 
 CREATE POLICY "Admin can manage media" ON media_assets
@@ -572,8 +602,8 @@ ON CONFLICT (key) DO NOTHING;
 
 INSERT INTO storage.buckets (id, name, public, allowed_mime_types)
 VALUES (
-  public.media_storage_bucket(),
-  public.media_storage_bucket(),
+  adastro_private.media_storage_bucket(),
+  adastro_private.media_storage_bucket(),
   true,
   ARRAY[
     'image/jpeg',
@@ -597,8 +627,8 @@ SET public = EXCLUDED.public,
 
 INSERT INTO storage.buckets (id, name, public, allowed_mime_types)
 VALUES (
-  public.migration_uploads_bucket(),
-  public.migration_uploads_bucket(),
+  adastro_private.migration_uploads_bucket(),
+  adastro_private.migration_uploads_bucket(),
   false,
   ARRAY['text/xml', 'application/xml', 'application/octet-stream']
 )
@@ -900,7 +930,7 @@ SET allowed_mime_types = ARRAY[
   'audio/ogg',
   'application/pdf'
 ]
-WHERE id = public.media_storage_bucket();
+WHERE id = adastro_private.media_storage_bucket();
 -- Migration: Security Hardening (v1.0.1)
 -- Created: 2025-02-10
 -- Description: Tighten RLS policy roles, storage access, and default privileges.
@@ -1003,20 +1033,14 @@ END;
 $$;
 
 -- 4) Restrict helper function execution from PUBLIC
-REVOKE EXECUTE ON FUNCTION public.current_author_id() FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.current_role() FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.is_admin() FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.is_author() FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.update_updated_at_column() FROM PUBLIC, anon, authenticated, service_role;
-REVOKE EXECUTE ON FUNCTION public.media_storage_bucket() FROM PUBLIC, anon, authenticated;
-REVOKE EXECUTE ON FUNCTION public.migration_uploads_bucket() FROM PUBLIC, anon, authenticated;
 
-GRANT EXECUTE ON FUNCTION public.current_author_id() TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.current_role() TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.is_admin() TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.is_author() TO authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.media_storage_bucket() TO anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.migration_uploads_bucket() TO anon, authenticated, service_role;
 -- Migration: Storage Security Policies (v1.0.2)
 -- Created: 2025-02-10
 -- Description: Apply RLS policies for Supabase storage.objects.
@@ -1033,13 +1057,13 @@ DROP POLICY IF EXISTS "Service role manage migration uploads" ON storage.objects
 CREATE POLICY "Public read media-assets" ON storage.objects
   FOR SELECT
   TO anon, authenticated
-  USING (bucket_id = public.media_storage_bucket());
+  USING (bucket_id = adastro_private.media_storage_bucket());
 
 CREATE POLICY "Authors upload media-assets" ON storage.objects
   FOR INSERT
   TO authenticated
   WITH CHECK (
-    bucket_id = public.media_storage_bucket()
+    bucket_id = adastro_private.media_storage_bucket()
     AND public.is_author()
     AND (storage.foldername(name))[1] = 'uploads'
   );
@@ -1048,11 +1072,11 @@ CREATE POLICY "Authors update own media-assets" ON storage.objects
   FOR UPDATE
   TO authenticated
   USING (
-    bucket_id = public.media_storage_bucket()
+    bucket_id = adastro_private.media_storage_bucket()
     AND owner = (SELECT auth.uid())
   )
   WITH CHECK (
-    bucket_id = public.media_storage_bucket()
+    bucket_id = adastro_private.media_storage_bucket()
     AND owner = (SELECT auth.uid())
   );
 
@@ -1060,7 +1084,7 @@ CREATE POLICY "Authors delete own media-assets" ON storage.objects
   FOR DELETE
   TO authenticated
   USING (
-    bucket_id = public.media_storage_bucket()
+    bucket_id = adastro_private.media_storage_bucket()
     AND owner = (SELECT auth.uid())
   );
 
@@ -1074,11 +1098,11 @@ CREATE POLICY "Service role manage migration uploads" ON storage.objects
   FOR ALL
   TO service_role
   USING (
-    bucket_id = public.migration_uploads_bucket()
+    bucket_id = adastro_private.migration_uploads_bucket()
     AND (storage.foldername(name))[1] = 'wxr'
   )
   WITH CHECK (
-    bucket_id = public.migration_uploads_bucket()
+    bucket_id = adastro_private.migration_uploads_bucket()
     AND (storage.foldername(name))[1] = 'wxr'
   );
 
@@ -1114,7 +1138,7 @@ CREATE POLICY "Authors can read own pages" ON public.pages
   TO authenticated
   USING (
     public.is_admin()
-    OR author_id = public.current_author_id()
+    OR author_id = adastro_private.current_author_id()
   );
 
 CREATE POLICY "Authors can insert own pages" ON public.pages
@@ -1122,7 +1146,7 @@ CREATE POLICY "Authors can insert own pages" ON public.pages
   TO authenticated
   WITH CHECK (
     public.is_author()
-    AND author_id = public.current_author_id()
+    AND author_id = adastro_private.current_author_id()
   );
 
 CREATE POLICY "Authors can update own pages" ON public.pages
@@ -1130,11 +1154,11 @@ CREATE POLICY "Authors can update own pages" ON public.pages
   TO authenticated
   USING (
     public.is_author()
-    AND author_id = public.current_author_id()
+    AND author_id = adastro_private.current_author_id()
   )
   WITH CHECK (
     public.is_author()
-    AND author_id = public.current_author_id()
+    AND author_id = adastro_private.current_author_id()
   );
 
 CREATE POLICY "Authors can delete own pages" ON public.pages
@@ -1142,7 +1166,7 @@ CREATE POLICY "Authors can delete own pages" ON public.pages
   TO authenticated
   USING (
     public.is_author()
-    AND author_id = public.current_author_id()
+    AND author_id = adastro_private.current_author_id()
   );
 
 CREATE POLICY "Admin can manage pages" ON public.pages
@@ -1159,7 +1183,7 @@ CREATE POLICY "Authors can manage page sections" ON public.page_sections
     OR EXISTS (
       SELECT 1 FROM public.pages
       WHERE pages.id = page_sections.page_id
-        AND pages.author_id = public.current_author_id()
+        AND pages.author_id = adastro_private.current_author_id()
     )
   )
   WITH CHECK (
@@ -1167,7 +1191,7 @@ CREATE POLICY "Authors can manage page sections" ON public.page_sections
     OR EXISTS (
       SELECT 1 FROM public.pages
       WHERE pages.id = page_sections.page_id
-        AND pages.author_id = public.current_author_id()
+        AND pages.author_id = adastro_private.current_author_id()
     )
   );
 
@@ -1179,7 +1203,7 @@ CREATE POLICY "Authors can read own page versions" ON public.page_versions
     OR EXISTS (
       SELECT 1 FROM public.pages
       WHERE pages.id = page_versions.page_id
-        AND pages.author_id = public.current_author_id()
+        AND pages.author_id = adastro_private.current_author_id()
     )
   );
 

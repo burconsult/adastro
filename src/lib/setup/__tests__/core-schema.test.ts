@@ -14,6 +14,9 @@ describe('editorial schema readiness', () => {
     expect(await probeCoreSchema()).toMatchObject({ ready: true });
     expect(lookup).toHaveBeenCalledWith('scheduled_post_revisions');
     expect(rpc).toHaveBeenCalledWith('exec_sql', { sql: expect.stringMatching(/save_page_with_sections.*regprocedure,[\s\S]*save_post_revision.*regprocedure/) });
+    for (const name of ['current_author_id', 'media_storage_bucket', 'migration_uploads_bucket']) {
+      expect(rpc).toHaveBeenCalledWith('exec_sql', { sql: expect.stringContaining(`'adastro_private.${name}()'::regprocedure`) });
+    }
   });
 
   it('fails closed with upgrade instructions when a table or function is unavailable', async () => {
@@ -25,7 +28,7 @@ describe('editorial schema readiness', () => {
     lookup.mockReturnValue({ error: null });
     rpc.mockResolvedValue({ error: { message: 'private database details' } });
     const result = await probeCoreSchema();
-    expect(result).toMatchObject({ ready: false, action: expect.stringContaining('014') });
+    expect(result).toMatchObject({ ready: false, action: expect.stringContaining('015') });
     expect(result.detail).not.toContain('private');
   });
 });

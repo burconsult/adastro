@@ -210,6 +210,28 @@ async function markMigrationApplied(version, notes = null) {
   }
 }
 
+// The baseline and 015 already incorporate 005–009. Replaying those upgrades
+// would reference the former public helpers or recreate privileged RPCs.
+async function privatePolicyHelpersInstalled() {
+  const { error } = await supabase.rpc('exec_sql', {
+    sql: `
+      DO $$
+      BEGIN
+        IF to_regnamespace('adastro_private') IS NULL THEN
+          RAISE EXCEPTION 'private_helpers_not_installed';
+        END IF;
+        PERFORM 'adastro_private.current_author_id()'::regprocedure,
+                'adastro_private.media_storage_bucket()'::regprocedure,
+                'adastro_private.migration_uploads_bucket()'::regprocedure;
+      END;
+      $$;
+    `
+  })
+  if (!error) return true
+  if (error.message.includes('private_helpers_not_installed')) return false
+  throw new Error(`Failed to verify private policy helpers: ${error.message}`)
+}
+
 async function migrationAlreadyReflected(version) {
   switch (version) {
     case '000_core.sql':
@@ -311,6 +333,7 @@ async function setupDatabase() {
       description: `Migration ${file}`
     }))
   
+  let privateHelpers
   for (const migration of migrations) {
     const version = migration.description.replace('Migration ', '')
 
@@ -319,7 +342,9 @@ async function setupDatabase() {
       continue
     }
 
-    const reflected = await migrationAlreadyReflected(version)
+    const reflected = /^00[5-9]_/.test(version)
+      ? (privateHelpers ??= await privatePolicyHelpersInstalled())
+      : await migrationAlreadyReflected(version)
     if (reflected) {
       console.log(`⏭️  Skipping ${version} (database already contains expected objects)`)
       await ensureMigrationsTable()

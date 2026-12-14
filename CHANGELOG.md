@@ -26,8 +26,11 @@ All notable changes to AdAstro are documented in this file.
 - Partial page updates preserve omitted sections and metadata. Clearing the last EditorJS block removes stale HTML while legacy HTML-only pages retain their body.
 - Partial MCP post updates preserve omitted EditorJS blocks, excerpt, SEO metadata and media links.
 
+### Security
+- The author and storage policy helpers now run in `adastro_private`, outside the public Data API. Only the service role can call the migration upload bucket helper.
+
 ### Migration Notes
-- Existing sites current through 1.6 must apply `012_atomic_page_saves.sql`, `013_scheduled_post_revisions.sql` and `014_retire_content_template.sql` from `infra/supabase/migrations/` in order before deployment.
+- Existing sites current through 1.6 must apply `012_atomic_page_saves.sql`, `013_scheduled_post_revisions.sql`, `014_retire_content_template.sql` and `015_private_policy_helpers.sql` from `infra/supabase/migrations/` in order before deployment. Sites already through `014` need only `015`.
 - Fresh sites use the updated `infra/supabase/migrations/000_core.sql`. See [upgrade checks](INSTALLATION.md#upgrading-an-existing-site).
 
 ## 1.6.0 "Multiverse" - 2026-08-04

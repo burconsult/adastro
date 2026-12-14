@@ -238,11 +238,12 @@ flowchart TD
 
 Use the numbered upgrades in `infra/supabase/migrations/` on an existing database. Reserve `000_core.sql` for fresh installations. Keep a backup and test against a separate staging project before updating production.
 
-For a site current through `011_editorial_audit_trail.sql` (1.6), run these files in Supabase SQL Editor in order **before deploying the new app**.
+For a site current through `011_editorial_audit_trail.sql` (1.6), run these files in Supabase SQL Editor in order **before deploying the new app**. If you already applied migrations through `014`, run only step 4.
 
 1. [012_atomic_page_saves.sql](infra/supabase/migrations/012_atomic_page_saves.sql) installs the service-only page save function. Page creates, edits and restores require it. A failed write rolls back the page, its sections and the history entry together.
 2. [013_scheduled_post_revisions.sql](infra/supabase/migrations/013_scheduled_post_revisions.sql) adds private scheduled revisions for live posts and a one-minute Supabase Cron worker.
 3. [014_retire_content_template.sql](infra/supabase/migrations/014_retire_content_template.sql) converts the old `content` template on pages and saved versions. Pages without sections use `default`. Section layouts use `home` for the homepage, `blog` for the article archive and `landing` elsewhere. Section order, page bodies and URLs stay the same. Update any clients sending `content` before using the new API.
+4. [015_private_policy_helpers.sql](infra/supabase/migrations/015_private_policy_helpers.sql) moves the author and storage policy helpers into `adastro_private`. Keep this schema out of the Supabase Data API's **Exposed schemas** list. Custom clients that call these helpers directly must switch to the supported content or storage APIs.
 
 For older versions, check the [SQL layout and upgrade notes](docs/database-sql-layout.md) for earlier pending migrations. Keep the existing data and skip the demo seed and development reset commands.
 
@@ -250,7 +251,9 @@ Before deployment, check that staff roles are set in Supabase Auth `app_metadata
 
 After deploying, save a draft with two sections and restore an earlier version. Confirm the section order, check scheduled publishing in **Supabase → Integrations → Cron**, and review setup checks if setup re-entry is enabled. No additional environment variables are needed for these migrations.
 
-In staging, schedule an edit to a published article a few minutes ahead. Confirm the original is still public while the update waits. After the next minute tick following the due time, verify the revised content, unchanged publication date, version history and audit event. If the post editor reports **Review needed**, check the live post, account permissions and linked assets before scheduling again.
+In staging, verify [policy helper access](docs/security.md#helper-functions). Confirm visitors can load public media and authors can edit their own drafts while other authors' drafts stay private.
+
+Schedule an edit to a published article a few minutes ahead in staging. Confirm the original is still public while the update waits. After the next minute tick following the due time, verify the revised content, unchanged publication date, version history and audit event. If the post editor reports **Review needed**, check the live post, account permissions and linked assets before scheduling again.
 
 ## Optional / Advanced Variables
 

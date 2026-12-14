@@ -3,7 +3,7 @@
 This document summarizes the security features built into the Adastro CMS and the
 recommended configuration steps for production deployments.
 
-Last updated: 2026-07-29
+Last updated: 2026-12-14
 
 ## Overview
 
@@ -43,11 +43,24 @@ Migrations:
   - Forces RLS on the audit ledger and grants global reads only to admins
   - Restricts inserts and bounded retention pruning to `service_role`
   - Rejects direct updates and deletes through an immutable-row trigger
+- `infra/supabase/migrations/015_private_policy_helpers.sql`
+  - Moves the author and storage policy helpers out of the public Data API and narrows the migration upload bucket lookup to the service role.
 
 ### Helper Functions
-Sensitive helper functions explicitly revoke execution from `anon`, `authenticated`, and `PUBLIC` before re-granting only the minimal required roles.
-`public.exec_sql(text)` is service-role-only and should be treated as a migration/bootstrap helper, not a public RPC surface.
-The public storage helpers expose only configured bucket names; they do not accept caller-provided setting keys.
+
+Keep `adastro_private` out of the Supabase Data API's **Exposed schemas** list. The following `SECURITY DEFINER` functions run inside database policies. Migration `015` removes their public RPC paths while preserving the policy references.
+
+| Helper in `adastro_private` | Roles with execute access | Purpose |
+| --- | --- | --- |
+| `current_author_id()` | `authenticated`, `service_role` | Resolve the current user's author ID for ownership checks. |
+| `media_storage_bucket()` | `anon`, `authenticated`, `service_role` | Resolve the configured media bucket for public reads and authorized writes. |
+| `migration_uploads_bucket()` | `service_role` | Resolve the private import bucket for migration jobs. |
+
+Among the API roles, only `service_role` receives `USAGE` on `adastro_private`. PostgreSQL policies already reference these functions, so `anon` and `authenticated` can execute them through policies without being able to call them by name. Both bucket helpers read fixed setting keys.
+
+After an upgrade, review Supabase Security Advisor for public execution warnings on these functions. Verify that each helper exists only in `adastro_private` and that its grants match the table.
+
+Use `public.exec_sql(text)` only for server-side migration and bootstrap tasks. Only the service role can execute it.
 The scheduled-publishing worker is service-role-only and uses row locks plus state predicates to prevent duplicate publication during overlapping runs.
 The audit ledger stores identity and action metadata only. Callers must not record content bodies, credentials, tokens, cookies, or setting values; the server recorder strips sensitive metadata keys as defense in depth.
 `service_role` remains server-only and must never be exposed to the browser.
@@ -178,7 +191,7 @@ Rotate any credential that has been committed in the past.
 - Run periodic security scans (SAST + DAST).
 - Review Supabase Security Advisor findings after schema changes.
 - Audit admin access logs and rotate keys regularly.
-- After applying database migrations, verify helper-function grants and default function ACLs in Supabase so `anon`/`authenticated` do not regain execution on sensitive `SECURITY DEFINER` helpers.
+- After applying database migrations, check default function ACLs and confirm that `anon` and `authenticated` can execute only the [policy helpers](#helper-functions) they need.
 - On hosted Supabase projects, `ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin ...` may require the Supabase SQL Editor or another owner-level session. If helper-function migrations run through the app/service-role path, verify `pg_default_acl` afterwards and apply any remaining `supabase_admin` function-default revokes manually.
 
 ## Known Limitations
