@@ -4,6 +4,8 @@ All notable changes to AdAstro are documented in this file.
 
 ## Unreleased
 
+## 1.7.0 "Meteora" - 2026-12-15
+
 ### Added
 - An illustrated section library with Journal, Launch and Profile compositions. Each inserts editable sections in a single undo step.
 - A Latest articles section with Magazine, Grid and List layouts. Pages can display up to six recent stories in the current language, with links that follow the configured archive and permalink settings.
