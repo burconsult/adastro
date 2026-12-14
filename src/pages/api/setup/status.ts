@@ -61,7 +61,7 @@ type SetupStatusPayload = {
 
 const buildPayload = async (request: Request): Promise<SetupStatusPayload> => {
   const checks: SetupCheck[] = [];
-  const contentRouting = await getSiteContentRouting();
+  const contentRouting = await getSiteContentRouting({ refresh: true });
   const siteLocaleConfig = await getSiteLocaleConfig();
   const availableLocales = Object.keys(getCoreLocalePacks()).sort((a, b) => a.localeCompare(b));
   let setupCompleted = false;

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { DEFAULT_ARTICLE_ROUTING, normalizeArticleBasePath } from '@/lib/routing/articles';
+import { DEFAULT_ARTICLE_ROUTING, normalizeArticleBasePath, parseArticleBasePath } from '@/lib/routing/articles';
 import { DEFAULT_LOCALE } from '@/lib/i18n/locales';
 import {
   AuthStep,
@@ -197,10 +197,7 @@ const copyToClipboard = async (value: string) => {
   await navigator.clipboard.writeText(value);
 };
 
-const normalizeBasePath = (value: string) => {
-  const normalized = normalizeArticleBasePath(value);
-  return normalized || DEFAULT_ARTICLE_ROUTING.basePath;
-};
+const normalizeBasePath = normalizeArticleBasePath;
 
 export default function SetupWizard() {
   const [status, setStatus] = useState<SetupStatusPayload | null>(null);
@@ -405,7 +402,7 @@ export default function SetupWizard() {
     ].filter((value): value is string => Boolean(value)).join('\n');
   }, [status]);
 
-  const stepStatusById = useMemo<Record<string, CheckStatus>>(() => {
+  const stepStatusById = useMemo((): Record<string, CheckStatus> => {
     if (!status) return {};
 
     const checkMap = new Map(status.checks.map((check) => [check.id, check.status] as const));
@@ -430,7 +427,7 @@ export default function SetupWizard() {
           ? 'ok'
           : 'warn';
 
-    const routingStatus: CheckStatus = articleBasePath && articlePermalinkStyle ? 'ok' : 'warn';
+    const routingStatus: CheckStatus = parseArticleBasePath(articleBasePath) && articlePermalinkStyle ? 'ok' : 'warn';
     const verifyStatus: CheckStatus = summary.blocking > 0
       ? 'fail'
       : status.setupCompleted
@@ -454,16 +451,17 @@ export default function SetupWizard() {
   );
 
   const contentRoutingSql = useMemo(() => {
-    const basePath = normalizeBasePath(articleBasePath);
+    const basePath = parseArticleBasePath(articleBasePath);
+    if (!basePath) return '';
     const permalinkStyle = articlePermalinkStyle === 'wordpress' ? 'wordpress' : 'segment';
     const normalizedActiveLocales = Array.from(new Set([defaultLocale, ...activeLocales]));
     return [
       "insert into site_settings (key, value, category, description)",
-      `values ('content.articleBasePath', '${basePath}', 'content', 'Base path used for article routes')`,
+      `values ('content.articleBasePath', to_jsonb('${basePath}'::text), 'content', 'Base path used for article routes')`,
       "on conflict (key) do update set value = excluded.value, category = excluded.category, description = excluded.description, updated_at = now();",
       '',
       "insert into site_settings (key, value, category, description)",
-      `values ('content.articlePermalinkStyle', '${permalinkStyle}', 'content', 'Permalink style for article URLs')`,
+      `values ('content.articlePermalinkStyle', to_jsonb('${permalinkStyle}'::text), 'content', 'Permalink style for article URLs')`,
       "on conflict (key) do update set value = excluded.value, category = excluded.category, description = excluded.description, updated_at = now();",
       '',
       "insert into site_settings (key, value, category, description)",
@@ -472,13 +470,7 @@ export default function SetupWizard() {
       '',
       "insert into site_settings (key, value, category, description)",
       `values ('content.locales', '${JSON.stringify(normalizedActiveLocales)}'::jsonb, 'content', 'Activated public locales')`,
-      "on conflict (key) do update set value = excluded.value, category = excluded.category, description = excluded.description, updated_at = now();",
-      '',
-      '-- Optional: keep nav links aligned with the selected base path',
-      'update site_settings',
-      "set value = replace(value::text, '/" + DEFAULT_ARTICLE_ROUTING.basePath + "', '/" + basePath + "')::jsonb, updated_at = now()",
-      "where key in ('navigation.topLinks', 'navigation.bottomLinks')",
-      "  and jsonb_typeof(value) = 'array';"
+      "on conflict (key) do update set value = excluded.value, category = excluded.category, description = excluded.description, updated_at = now();"
     ].join('\n');
   }, [activeLocales, articleBasePath, articlePermalinkStyle, defaultLocale]);
 
@@ -528,7 +520,8 @@ export default function SetupWizard() {
   };
 
   const applyContentRouting = async () => {
-    const basePath = normalizeBasePath(articleBasePath);
+    const basePath = parseArticleBasePath(articleBasePath);
+    if (!basePath) return;
     const permalinkStyle = articlePermalinkStyle === 'wordpress' ? 'wordpress' : 'segment';
 
     try {
@@ -538,8 +531,8 @@ export default function SetupWizard() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          articleBasePath: basePath,
-          articlePermalinkStyle: permalinkStyle,
+          articleBasePath: status?.contentRouting?.articleBasePath === basePath ? undefined : basePath,
+          articlePermalinkStyle: status?.contentRouting?.articlePermalinkStyle === permalinkStyle ? undefined : permalinkStyle,
           defaultLocale,
           activeLocales
         })
@@ -562,6 +555,10 @@ export default function SetupWizard() {
 
   const runAutomatedSetup = async () => {
     if (!status) return;
+    if (!parseArticleBasePath(articleBasePath)) {
+      setAutomationError('Enter a valid articles base path in Content URLs.');
+      return;
+    }
     if (!automationPrerequisites.ready) {
       setAutomationError('Automation is blocked until environment variables and core schema checks are ready.');
       return;
@@ -587,8 +584,8 @@ export default function SetupWizard() {
 
       const payload = {
         siteUrl: status.environment.siteUrl || undefined,
-        articleBasePath: normalizeBasePath(articleBasePath),
-        articlePermalinkStyle,
+        articleBasePath: status.contentRouting?.articleBasePath === normalizeBasePath(articleBasePath) ? undefined : normalizeBasePath(articleBasePath),
+        articlePermalinkStyle: status.contentRouting?.articlePermalinkStyle === articlePermalinkStyle ? undefined : articlePermalinkStyle,
         defaultLocale,
         activeLocales,
         adminEmail: adminEmail.trim() || undefined,

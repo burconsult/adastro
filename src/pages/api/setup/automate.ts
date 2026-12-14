@@ -2,7 +2,7 @@ import { probeCoreSchema } from '@/lib/setup/core-schema';
 import type { APIRoute } from 'astro';
 import { isSupabaseAdminConfigured, supabaseAdmin } from '@/lib/supabase';
 import { SettingsService } from '@/lib/services/settings-service';
-import { getSiteContentRouting, resetAllSiteConfigCaches } from '@/lib/site-config';
+import { getSiteContentRouting, getSiteLocaleConfig, resetAllSiteConfigCaches } from '@/lib/site-config';
 import {
   detectRequestSiteUrl,
   getRuntimeEnv,
@@ -16,7 +16,7 @@ import {
   type StorageBucketConfig,
   upsertStorageBucketConfig
 } from '@/lib/storage/buckets';
-import { DEFAULT_ARTICLE_ROUTING, normalizeArticleBasePath } from '@/lib/routing/articles';
+import { isValidArticleRoutingUpdate, normalizeArticleBasePath } from '@/lib/routing/articles';
 import { ensureLocalizedSystemPages } from '@/lib/services/system-pages';
 import { getCoreLocalePacks } from '@/lib/i18n/catalog';
 import { buildLocalizedPath, DEFAULT_LOCALE, ensureDefaultLocaleInList, normalizeLocaleCode, normalizeLocaleList } from '@/lib/i18n/locales';
@@ -42,15 +42,6 @@ type SetupAutomationRequest = {
   defaultLocale?: string;
   activeLocales?: string[];
   forceFeatureDefaultsDisabled?: boolean;
-};
-
-type NavLinkSetting = {
-  type?: 'page' | 'custom';
-  pageSlug?: string;
-  label: string;
-  href: string;
-  labelByLocale?: Record<string, string>;
-  hrefByLocale?: Record<string, string>;
 };
 
 const requiredBucketBlueprint: Array<{
@@ -90,105 +81,6 @@ const slugify = (value: string): string => (
 
 const isValidEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 const isStrongEnoughPassword = (value: string) => value.length >= 8;
-const defaultArticlesHref = `/${DEFAULT_ARTICLE_ROUTING.basePath}`;
-const DEFAULT_TOP_AND_BOTTOM_MENU: NavLinkSetting[] = [
-  { type: 'page', pageSlug: 'home', label: 'Home', href: '/' },
-  { type: 'page', pageSlug: DEFAULT_ARTICLE_ROUTING.basePath, label: 'Articles', href: defaultArticlesHref },
-  { type: 'page', pageSlug: 'about', label: 'About', href: '/about' },
-  { type: 'page', pageSlug: 'contact', label: 'Contact', href: '/contact' }
-];
-
-const normalizePageSlug = (value: string): string | null => {
-  const normalized = value.trim().toLowerCase().replace(/^\/+|\/+$/g, '');
-  if (!normalized) return 'home';
-  if (!/^[a-z0-9-]+$/.test(normalized)) return null;
-  return normalized;
-};
-
-const pageSlugToHref = (slug: string): string => (slug === 'home' ? '/' : `/${slug}`);
-
-const normalizeLocalizedStringMap = (value: unknown): Record<string, string> | undefined => {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-  const entries = Object.entries(value as Record<string, unknown>)
-    .map(([locale, rawValue]) => {
-      const normalizedLocale = locale.trim().toLowerCase();
-      const normalizedValue = typeof rawValue === 'string' ? rawValue.trim() : '';
-      if (!/^[a-z]{2}(?:-[a-z]{2})?$/.test(normalizedLocale) || !normalizedValue) return null;
-      return [normalizedLocale, normalizedValue] as const;
-    })
-    .filter((entry): entry is readonly [string, string] => Boolean(entry));
-
-  if (entries.length === 0) return undefined;
-  return Object.fromEntries(entries);
-};
-
-const normalizeNavLinks = (value: unknown): NavLinkSetting[] => {
-  if (!Array.isArray(value)) return [];
-  return value
-    .map((entry) => {
-      if (!entry || typeof entry !== 'object') return null;
-      const record = entry as {
-        type?: unknown;
-        pageSlug?: unknown;
-        label?: unknown;
-        href?: unknown;
-        labelByLocale?: unknown;
-        hrefByLocale?: unknown;
-      };
-      const type = record.type === 'page' ? 'page' : 'custom';
-      const pageSlug = typeof record.pageSlug === 'string' ? normalizePageSlug(record.pageSlug) : null;
-      const label = typeof record.label === 'string' ? record.label.trim() : '';
-      const href = typeof record.href === 'string' ? record.href.trim() : '';
-      const labelByLocale = normalizeLocalizedStringMap(record.labelByLocale);
-      const hrefByLocale = normalizeLocalizedStringMap(record.hrefByLocale);
-
-      if (type === 'page' || pageSlug) {
-        const resolvedSlug = pageSlug ?? normalizePageSlug(href);
-        if (!resolvedSlug) return null;
-        return {
-          type: 'page',
-          pageSlug: resolvedSlug,
-          label,
-          href: pageSlugToHref(resolvedSlug),
-          ...(labelByLocale ? { labelByLocale } : {}),
-          ...(hrefByLocale ? { hrefByLocale } : {})
-        };
-      }
-
-      const hasLocalizedHref = Boolean(hrefByLocale && Object.keys(hrefByLocale).length > 0);
-      if (!label || (!href && !hasLocalizedHref)) return null;
-      return {
-        type: 'custom',
-        label,
-        href,
-        ...(labelByLocale ? { labelByLocale } : {}),
-        ...(hrefByLocale ? { hrefByLocale } : {})
-      };
-    })
-    .filter((entry): entry is NavLinkSetting => Boolean(entry));
-};
-
-const ensureRequiredNavLinks = (links: NavLinkSetting[], articleBasePath: string): NavLinkSetting[] => {
-  const articlesSlug = articleBasePath;
-  const articlesHref = pageSlugToHref(articlesSlug);
-  const requiredLinks = DEFAULT_TOP_AND_BOTTOM_MENU.map((link) => (
-    link.pageSlug === DEFAULT_ARTICLE_ROUTING.basePath
-      ? { ...link, pageSlug: articlesSlug, href: articlesHref }
-      : link
-  ));
-  const byTarget = new Map(links.map((link) => [link.pageSlug || link.href, link]));
-
-  for (const required of requiredLinks) {
-    const key = required.pageSlug || required.href;
-    if (!byTarget.has(key)) {
-      links.push(required);
-      byTarget.set(key, required);
-    }
-  }
-
-  return links;
-};
-
 const ensureBuckets = async (bucketConfig: StorageBucketConfig): Promise<AutomationAction> => {
   const { data: existingBuckets, error: listError } = await supabaseAdmin.storage.listBuckets();
   if (listError) {
@@ -477,16 +369,14 @@ const applySettingsDefaults = async (
   const settingsService = new SettingsService();
   await settingsService.initializeDefaultSettings();
   const availableCoreLocales = Object.keys(getCoreLocalePacks());
-  const effectiveArticleBasePath = typeof request.articleBasePath === 'string' && request.articleBasePath.trim()
-    ? normalizeArticleBasePath(request.articleBasePath)
-    : normalizeArticleBasePath(undefined);
-  const requestedDefaultLocale = normalizeLocaleCode(request.defaultLocale, DEFAULT_LOCALE);
+  const previous = await settingsService.getSettings(['content.defaultLocale', 'content.locales']);
+  const requestedDefaultLocale = normalizeLocaleCode(request.defaultLocale ?? previous['content.defaultLocale'], DEFAULT_LOCALE);
   const normalizedDefaultLocale = availableCoreLocales.includes(requestedDefaultLocale)
     ? requestedDefaultLocale
     : DEFAULT_LOCALE;
   const normalizedActiveLocales = ensureDefaultLocaleInList(
     normalizedDefaultLocale,
-    normalizeLocaleList(request.activeLocales, normalizedDefaultLocale)
+    normalizeLocaleList(request.activeLocales ?? previous['content.locales'], normalizedDefaultLocale)
   ).filter((locale) => availableCoreLocales.includes(locale));
 
   const updates: Record<string, unknown> = {};
@@ -494,9 +384,9 @@ const applySettingsDefaults = async (
     updates['site.url'] = resolvedSiteUrl;
   }
 
-  updates['content.articleBasePath'] = effectiveArticleBasePath;
-  updates['content.defaultLocale'] = normalizedDefaultLocale;
-  updates['content.locales'] = normalizedActiveLocales;
+  if (request.articleBasePath !== undefined) updates['content.articleBasePath'] = request.articleBasePath;
+  if (request.defaultLocale !== undefined) updates['content.defaultLocale'] = normalizedDefaultLocale;
+  if (request.defaultLocale !== undefined || request.activeLocales !== undefined) updates['content.locales'] = normalizedActiveLocales;
   if (request.articlePermalinkStyle === 'segment' || request.articlePermalinkStyle === 'wordpress') {
     updates['content.articlePermalinkStyle'] = request.articlePermalinkStyle;
   }
@@ -507,15 +397,8 @@ const applySettingsDefaults = async (
     updates['features.newsletter.enabled'] = false;
   }
 
-  const navSettings = await settingsService.getSettings([
-    'navigation.topLinks',
-    'navigation.bottomLinks'
-  ]);
-  const topLinks = normalizeNavLinks(navSettings['navigation.topLinks']);
-  const bottomLinks = normalizeNavLinks(navSettings['navigation.bottomLinks']);
-  updates['navigation.topLinks'] = ensureRequiredNavLinks(topLinks, effectiveArticleBasePath);
-  updates['navigation.bottomLinks'] = ensureRequiredNavLinks(bottomLinks, effectiveArticleBasePath);
-
+  // initializeDefaultSettings inserts the canonical /blog page link on new
+  // installs. Its public destination is resolved when rendering each menu.
   if (Object.keys(updates).length > 0) {
     await settingsService.updateSettings(updates);
   }
@@ -581,11 +464,14 @@ export const POST: APIRoute = async ({ request }) => {
   try {
     payload = await request.json() as SetupAutomationRequest;
   } catch {
-    payload = {};
+    return Response.json({ error: 'Invalid setup payload.' }, { status: 400 });
   }
 
   try {
     await assertSetupApiAccess(request);
+    if (!isValidArticleRoutingUpdate(payload)) {
+      return Response.json({ error: 'Invalid article path or permalink style.' }, { status: 400 });
+    }
     if (!isSupabaseAdminConfigured) {
       return new Response(JSON.stringify({
         error: 'SUPABASE_SECRET_KEY is required for setup automation.'
@@ -637,18 +523,11 @@ export const POST: APIRoute = async ({ request }) => {
     const actions: AutomationAction[] = [];
     actions.push(await applySettingsDefaults(payload, resolvedSiteUrl));
     resetAllSiteConfigCaches();
-    const contentRouting = await getSiteContentRouting();
-    const availableCoreLocales = Object.keys(getCoreLocalePacks());
-    const defaultLocale = normalizeLocaleCode(payload.defaultLocale, DEFAULT_LOCALE);
-    const normalizedDefaultLocale = availableCoreLocales.includes(defaultLocale) ? defaultLocale : DEFAULT_LOCALE;
-    const activeLocales = ensureDefaultLocaleInList(
-      normalizedDefaultLocale,
-      normalizeLocaleList(payload.activeLocales, normalizedDefaultLocale)
-    ).filter((locale) => availableCoreLocales.includes(locale));
+    const [contentRouting, localeConfig] = await Promise.all([getSiteContentRouting(), getSiteLocaleConfig()]);
     actions.push(await ensureSystemPages(
       normalizeArticleBasePath(contentRouting.articleBasePath),
-      activeLocales,
-      normalizedDefaultLocale
+      localeConfig.locales,
+      localeConfig.defaultLocale
     ));
 
     const bucketConfig = await configureStorageBuckets(resolvedSiteUrl);

@@ -245,20 +245,27 @@ describe('Repository Mapping Functions', () => {
 
     it('allows keeping the same slug when updating a post', async () => {
       const slug = 'existing-slug';
-      vi.spyOn(repo, 'findBySlug').mockResolvedValue({ id: 'post-123' } as any);
-
-      (repo as any).currentUpdatePostId = 'post-123';
-      await expect(repo.validateUpdate({ slug })).resolves.not.toThrow();
-      (repo as any).currentUpdatePostId = null;
+      const lookup = vi.spyOn(repo, 'findBySlug');
+      await repo.validateUpdate({ slug }, { id: 'post-123', slug, locale: 'nb', status: 'draft' });
+      expect(lookup).not.toHaveBeenCalled();
     });
 
     it('throws when updating to a slug used by another post', async () => {
       const slug = 'existing-slug';
       vi.spyOn(repo, 'findBySlug').mockResolvedValue({ id: 'different-post' } as any);
 
-      (repo as any).currentUpdatePostId = 'post-123';
-      await expect(repo.validateUpdate({ slug })).rejects.toThrow('Post with this slug already exists');
-      (repo as any).currentUpdatePostId = null;
+      await expect(repo.validateUpdate({ slug }, {
+        id: 'post-123', slug: 'previous', locale: 'nb', status: 'draft'
+      })).rejects.toThrow('Post with this slug already exists');
+      expect(repo.findBySlug).toHaveBeenCalledWith(slug, 'nb');
+    });
+
+    it('checks the existing slug in the target language for a locale-only change', async () => {
+      const lookup = vi.spyOn(repo, 'findBySlug').mockResolvedValue(null);
+      await repo.validateUpdate({ locale: 'en' }, {
+        id: 'post-123', slug: 'shared', locale: 'nb', status: 'draft'
+      });
+      expect(lookup).toHaveBeenCalledWith('shared', 'en');
     });
 
     it('populates featured image when present', async () => {

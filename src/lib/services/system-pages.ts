@@ -79,7 +79,8 @@ const getSystemPageSlugGroups = (articleBasePath: string): Array<{ blueprintSlug
 
 export const buildSystemPageBlueprints = (articleBasePath: string): SystemPageBlueprint[] => {
   const normalizedArticleBasePath = normalizeArticleBasePath(articleBasePath || DEFAULT_ARTICLE_ROUTING.basePath);
-  const articlesPath = `/${normalizedArticleBasePath}`;
+  // Store the stable archive target, just like the SQL seed and default menu.
+  const articlesPath = `/${DEFAULT_ARTICLE_ROUTING.basePath}`;
 
   return [
     {

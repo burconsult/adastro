@@ -7,7 +7,6 @@ import {
   type ExternalAnalyticsSettingsState
 } from './analytics/external-providers.js';
 import {
-  applyArticleBasePathToHref,
   DEFAULT_ARTICLE_ROUTING,
   normalizeArticleBasePath,
   normalizeArticlePermalinkStyle,
@@ -287,7 +286,7 @@ const normalizeLocalizedStringMap = (value: unknown): Record<string, string> | u
 const normalizeLinks = (value: unknown, fallback: NavLink[]): NavLink[] => {
   if (!Array.isArray(value)) return fallback;
   const normalized = value
-    .map((entry) => {
+    .map((entry): NavLink | null => {
       if (!entry || typeof entry !== 'object') return null;
       const record = entry as {
         label?: unknown;
@@ -331,21 +330,6 @@ const normalizeLinks = (value: unknown, fallback: NavLink[]): NavLink[] => {
   return normalized.length > 0 ? normalized : fallback;
 };
 
-const applyArticleBasePathToLocalizedMap = (
-  value: Record<string, string> | undefined,
-  basePath: string
-): Record<string, string> | undefined => {
-  if (!value) return undefined;
-  const entries = Object.entries(value)
-    .map(([locale, href]) => {
-      const normalizedHref = applyArticleBasePathToHref(href, { basePath });
-      return [locale, normalizedHref] as const;
-    })
-    .filter(([, href]) => typeof href === 'string' && href.trim().length > 0);
-  if (entries.length === 0) return undefined;
-  return Object.fromEntries(entries);
-};
-
 const ensureCoreNavLink = (links: NavLink[], required: NavLink): NavLink[] => {
   if (links.some((link) => link.href === required.href || (required.pageSlug && link.pageSlug === required.pageSlug))) {
     return links;
@@ -361,7 +345,6 @@ async function fetchSiteNavigation(): Promise<SiteNavigation> {
     'navigation.footerAttribution',
     'navigation.footerAttributionUrl'
   ]);
-  const contentRouting = await fetchSiteContentRouting();
 
   const footerAttribution = typeof settings['navigation.footerAttribution'] === 'string'
     ? settings['navigation.footerAttribution'].trim()
@@ -374,28 +357,10 @@ async function fetchSiteNavigation(): Promise<SiteNavigation> {
     ? (footerAttributionUrl || undefined)
     : undefined;
 
-  const topLinks = normalizeLinks(settings['navigation.topLinks'], DEFAULT_NAVIGATION.topLinks)
-    .map((link) => ({
-      ...link,
-      href: applyArticleBasePathToHref(link.href, { basePath: contentRouting.articleBasePath }),
-      ...(link.hrefByLocale
-        ? {
-            hrefByLocale: applyArticleBasePathToLocalizedMap(link.hrefByLocale, contentRouting.articleBasePath)
-          }
-        : {}),
-      ...(link.pageSlug === DEFAULT_ARTICLE_ROUTING.basePath ? { pageSlug: contentRouting.articleBasePath } : {})
-    }));
-  const bottomLinks = normalizeLinks(settings['navigation.bottomLinks'], DEFAULT_NAVIGATION.bottomLinks)
-    .map((link) => ({
-      ...link,
-      href: applyArticleBasePathToHref(link.href, { basePath: contentRouting.articleBasePath }),
-      ...(link.hrefByLocale
-        ? {
-            hrefByLocale: applyArticleBasePathToLocalizedMap(link.hrefByLocale, contentRouting.articleBasePath)
-          }
-        : {}),
-      ...(link.pageSlug === DEFAULT_ARTICLE_ROUTING.basePath ? { pageSlug: contentRouting.articleBasePath } : {})
-    }));
+  // Resolve article destinations with the current routing and locale when
+  // rendering. A cached navigation object must survive a route change.
+  const topLinks = normalizeLinks(settings['navigation.topLinks'], DEFAULT_NAVIGATION.topLinks);
+  const bottomLinks = normalizeLinks(settings['navigation.bottomLinks'], DEFAULT_NAVIGATION.bottomLinks);
   const footerPoweredByLabel = normalizedFooterAttribution || DEFAULT_NAVIGATION.footerAttribution;
   const footerPoweredByUrl = normalizedFooterAttributionUrl || DEFAULT_NAVIGATION.footerAttributionUrl;
 
@@ -404,9 +369,7 @@ async function fetchSiteNavigation(): Promise<SiteNavigation> {
     bottomLinks: ensureCoreNavLink(bottomLinks, { type: 'page', pageSlug: 'about', label: 'About', href: '/about' }),
     footerAttribution: footerPoweredByLabel,
     footerAttributionUrl: footerPoweredByUrl,
-    footerLinks: footerPoweredByUrl
-      ? [{ label: footerPoweredByLabel, href: footerPoweredByUrl }]
-      : [{ label: footerPoweredByLabel, href: DEFAULT_NAVIGATION.footerAttributionUrl }]
+    footerLinks: footerPoweredByUrl ? [{ label: footerPoweredByLabel, href: footerPoweredByUrl }] : []
   };
 }
 
@@ -753,6 +716,7 @@ export async function getSiteSocialProfiles(options?: { refresh?: boolean }): Pr
 }
 
 export async function getSiteContentRouting(options?: { refresh?: boolean }): Promise<SiteContentRouting> {
+  const previous = cachedContentRouting;
   if (options?.refresh) {
     cachedContentRouting = null;
     loadingContentRoutingPromise = null;
@@ -764,9 +728,15 @@ export async function getSiteContentRouting(options?: { refresh?: boolean }): Pr
 
   if (!loadingContentRoutingPromise) {
     loadingContentRoutingPromise = fetchSiteContentRouting().catch((error) => {
-      console.warn('Failed to load content routing settings. Falling back to defaults.', error);
-      return DEFAULT_CONTENT_ROUTING;
+      console.warn('Failed to refresh article routing settings.', error);
+      return previous ?? DEFAULT_CONTENT_ROUTING;
     }).then((routing) => {
+      // Another worker may have saved routing and pagination together. Do
+      // not keep menus or page sizes from the previous article configuration.
+      if (previous && (previous.articleBasePath !== routing.articleBasePath || previous.articlePermalinkStyle !== routing.articlePermalinkStyle)) {
+        resetSiteNavigationCache();
+        resetSiteContentPreferencesCache();
+      }
       cachedContentRouting = routing;
       return routing;
     });

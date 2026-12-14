@@ -2,7 +2,8 @@
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import PageRenderer from "@/components/PageRenderer.astro";
 import { getPublishedPageBySlug } from "@/lib/database/index.js";
-import { getSiteIdentity, getSiteLocaleConfig } from "@/lib/site-config";
+import { buildArticlesIndexPath } from "@/lib/routing/articles";
+import { getSiteContentRouting, getSiteIdentity, getSiteLocaleConfig } from "@/lib/site-config";
 import type { Page } from "@/lib/types/index.js";
 import { buildLocalizedPath, normalizeLocaleCode } from "@/lib/i18n/locales";
 import { findPublishedPageLocaleVariants } from "@/lib/i18n/page-localizations";
@@ -22,6 +23,13 @@ if (slug?.includes('.')) {
 
 const page = await getPublishedPageBySlug(slug!, { locale, includeFallback: false });
 
+if (!page && slug === 'articles') {
+  const { articleBasePath } = await getSiteContentRouting();
+  if (articleBasePath !== slug) {
+    const index = buildArticlesIndexPath({ basePath: articleBasePath, localePrefix: locale });
+    return Astro.redirect(`${index}${Astro.url.search}`, 302);
+  }
+}
 if (!page) {
   return new Response(null, { status: 404 });
 }

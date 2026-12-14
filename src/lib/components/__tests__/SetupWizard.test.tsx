@@ -2,13 +2,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import SetupWizard from '../SetupWizard';
 
-type FetchMock = typeof global.fetch & vi.Mock;
-
-declare global {
-  // eslint-disable-next-line no-var
-  var fetch: FetchMock;
-}
-
 const samplePayload = {
   generatedAt: new Date().toISOString(),
   setupCompleted: false,
@@ -46,11 +39,11 @@ const createApiResponse = (payload: unknown, ok = true) => ({
   json: () => Promise.resolve(payload)
 });
 
-const fetchMock = vi.fn() as FetchMock;
-global.fetch = fetchMock;
+const fetchMock = vi.fn();
 
 describe('SetupWizard', () => {
   beforeEach(() => {
+    vi.stubGlobal('fetch', fetchMock);
     fetchMock.mockReset();
     fetchMock.mockResolvedValue(createApiResponse(samplePayload));
     vi.stubGlobal('navigator', {
@@ -185,6 +178,26 @@ describe('SetupWizard', () => {
     });
   });
 
+  it('keeps partially typed slugs editable and generates valid routing SQL without rewriting menus', async () => {
+    render(<SetupWizard />);
+    await screen.findByText('Step 1 of 5');
+    for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    const path = await screen.findByLabelText('Articles base path');
+    fireEvent.change(path, { target: { value: 'field-' } });
+    expect(path).toHaveValue('field-');
+    expect(screen.getByRole('button', { name: 'Save URL Settings' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Copy SQL Fallback' })).toBeDisabled();
+    fireEvent.change(path, { target: { value: 'field-notes' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Copy SQL Fallback' }));
+    await screen.findByText('content routing sql');
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(expect.stringContaining("to_jsonb('field-notes'::text)"));
+    expect(navigator.clipboard.writeText).not.toHaveBeenCalledWith(expect.stringContaining('navigation.topLinks'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save URL Settings' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/setup/routing', expect.objectContaining({
+      body: expect.stringContaining('"articleBasePath":"field-notes"')
+    })));
+  });
+
   it('persists locale settings through setup API', async () => {
     render(<SetupWizard />);
     await screen.findByText('Step 1 of 5');
@@ -203,6 +216,8 @@ describe('SetupWizard', () => {
       const routingCall = fetchMock.mock.calls.find((call) => call[0] === '/api/setup/routing');
       expect(routingCall).toBeTruthy();
       const payload = JSON.parse(String((routingCall?.[1] as RequestInit).body));
+      expect(payload).not.toHaveProperty('articleBasePath');
+      expect(payload).not.toHaveProperty('articlePermalinkStyle');
       expect(payload.defaultLocale).toBe('nb');
       expect(payload.activeLocales).toEqual(expect.arrayContaining(['nb', 'es']));
     });

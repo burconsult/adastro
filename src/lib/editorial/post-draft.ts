@@ -7,7 +7,7 @@ import { MediaRepository } from '@/lib/database/repositories/media-repository';
 import { supabase } from '@/lib/supabase';
 import type { BlogPost } from '@/lib/types';
 
-const ids = z.array(z.string().uuid()).max(100).transform(values => [...new Set(values)]);
+const ids = z.array(z.string().uuid()).max(100).transform(values => [...new Set(values.map(id => id.toLowerCase()))]);
 export const postDraftSchema = z.object({
   title: z.string(), slug: z.string(), locale: z.string(), authorId: z.string().uuid(),
   content: z.string(), blocks: z.unknown(), excerpt: z.string().optional(),

@@ -3,6 +3,7 @@ import { PostRepository } from '@/lib/database/repositories/post-repository';
 import { requireAuthor } from '@/lib/auth/auth-helpers';
 import { editorJsToHtml, normalizeEditorJsData } from '@/lib/editorjs';
 import { recordAuditEvent } from '@/lib/audit';
+import { postEditError } from '@/lib/editorial/post-write';
 
 const toOptionalQueryValue = (value: string | null): string | undefined => {
   if (typeof value !== 'string') return undefined;
@@ -130,7 +131,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
       publishedAt: data.publishedAt ? new Date(data.publishedAt) : undefined
     }, { actorAuthorId: user.authorId ?? authorId });
 
-    const postWithRelations = await postRepo.findByIdWithRelations(post.id);
     await recordAuditEvent({
       actor: user,
       action: data.status === 'published'
@@ -148,11 +148,13 @@ export const POST: APIRoute = async ({ request, locals }) => {
       }
     });
 
-    return new Response(JSON.stringify(postWithRelations ?? post), {
+    return new Response(JSON.stringify(post), {
       status: 201,
       headers: { 'Content-Type': 'application/json' }
     });
   } catch (error) {
+    const response = postEditError(error);
+    if (response) return response;
     console.error('Error creating post:', error);
     return new Response(JSON.stringify({ 
       error: 'Failed to create post',

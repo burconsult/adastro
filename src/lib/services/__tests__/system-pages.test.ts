@@ -12,5 +12,6 @@ describe('system page helpers', () => {
     expect(blueprints.map((entry) => entry.slug)).toEqual(['home', 'articles', 'about', 'contact']);
     expect(blueprints[0]?.sections.length).toBeGreaterThan(0);
     expect(blueprints[1]?.template).toBe('blog');
+    expect(blueprints[0]?.sections[0]?.content?.primaryCtaHref).toBe('/blog');
   });
 });

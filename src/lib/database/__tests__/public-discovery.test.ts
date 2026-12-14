@@ -38,6 +38,22 @@ beforeEach(() => {
   request.mockReset();
 });
 
+describe('content counts', () => {
+  it('reads exact HEAD counts including zero without hydrating post rows', async () => {
+    request.mockResolvedValueOnce(new Response(null, { headers: { 'Content-Range': '*/2075' } }));
+    request.mockResolvedValueOnce(new Response(null, { headers: { 'Content-Range': '*/0' } }));
+    const repo = new PostRepository(true);
+    expect(await repo.count()).toBe(2075);
+    expect(await repo.countByStatus('scheduled')).toBe(0);
+    expect(params().has('status')).toBe(false);
+    expect(params(1).get('status')).toBe('eq.scheduled');
+    for (const [, options] of request.mock.calls) {
+      expect(options.method).toBe('HEAD');
+      expect(new Headers(options.headers).get('prefer')).toContain('count=exact');
+    }
+  });
+});
+
 describe('published archives', () => {
   it('requests only page 3 of 25 posts with stable publication order, public relations, and localized labels', async () => {
     request.mockResolvedValueOnce(respond([row], 25));
@@ -94,6 +110,48 @@ describe('published archives', () => {
 });
 
 describe('post edits', () => {
+  it.each([undefined, new Date('2001-01-01'), new Date('invalid')])(
+    'requires a valid future publication date when entering the schedule (%s)', async (publishedAt) => {
+      const repo = new PostRepository(true);
+      const schedule = { status: 'scheduled', publishedAt } as const;
+      await expect(repo.create({
+        title: 'Post', slug: 'post', authorId: 'author', content: 'Content', ...schedule
+      })).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+      expect(request).not.toHaveBeenCalled();
+
+      request.mockResolvedValueOnce(Response.json({ ...row, status: 'draft' }));
+      await expect(repo.update('id', schedule)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+      expect(request).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it.each(['draft', 'published'] as const)('resets the queued date when switching to %s', async (status) => {
+    request.mockResolvedValueOnce(Response.json({ ...row, published_at: '2099-01-01T00:00:00Z', status: 'scheduled' }))
+      .mockResolvedValueOnce(Response.json([]));
+    await expect(new PostRepository(true).update('id', { status })).rejects.toThrow('Reload');
+    const patch = JSON.parse(request.mock.calls[1][1].body);
+    if (status === 'draft') {
+      expect(patch.published_at).toBeNull();
+    } else {
+      expect(Date.parse(patch.published_at)).toBeLessThanOrEqual(Date.now());
+    }
+  });
+
+  it('deduplicates taxonomy links before validation and replacement', async () => {
+    const repo = new PostRepository(true);
+    const term = '750e8400-e29b-41d4-a716-446655440020';
+    const duplicates = [term, term.toUpperCase(), term];
+    const validate = vi.spyOn(repo, 'validateUpdate').mockResolvedValue();
+    request.mockResolvedValueOnce(Response.json(row)).mockResolvedValueOnce(Response.json([row]))
+      .mockResolvedValueOnce(respond([])).mockResolvedValueOnce(respond([{ post_id: 'id' }]))
+      .mockResolvedValueOnce(respond([])).mockResolvedValueOnce(respond([{ post_id: 'id' }]));
+    vi.spyOn(repo as any, 'populateRelations').mockResolvedValue(row);
+    await repo.update('id', { categoryIds: duplicates, tagIds: duplicates }, { skipVersion: true });
+    expect(validate.mock.calls[0][0]).toMatchObject({ categoryIds: [term], tagIds: [term] });
+    expect(JSON.parse(request.mock.calls[3][1].body)).toEqual([{ post_id: 'id', category_id: term }]);
+    expect(JSON.parse(request.mock.calls[5][1].body)).toEqual([{ post_id: 'id', tag_id: term }]);
+  });
+
   it('does not unpublish a live post when a caller tries to schedule it directly', async () => {
     request.mockResolvedValueOnce(Response.json(row));
     await expect(new PostRepository(true).update('id', { status: 'scheduled' })).rejects.toMatchObject({

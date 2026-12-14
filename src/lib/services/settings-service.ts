@@ -1,7 +1,12 @@
 import { SettingsRepository, type SettingsBackup } from '../database/repositories/settings-repository.js';
+import { parseArticleBasePath } from '../routing/articles.js';
 import { DatabaseError } from '../database/connection.js';
 import type { SettingsCategory, SettingDefinition, SettingsChangeEvent } from '../settings/types.js';
 import { getAllSettingDefinitions, getCategoryList, SETTINGS_CATEGORY_META } from '../settings/registry.js';
+
+const PUBLIC_ROUTING_KEYS = new Set([
+  'content.articleBasePath', 'content.articlePermalinkStyle', 'content.defaultLocale', 'content.locales'
+]);
 
 export class SettingsService {
   private repository: SettingsRepository;
@@ -133,6 +138,11 @@ export class SettingsService {
   }
 
   private normalizeSettingValue(definition: SettingDefinition, value: any): any {
+    if (definition.key === 'content.articleBasePath') {
+      const basePath = parseArticleBasePath(value);
+      if (!basePath) throw new DatabaseError('Choose a non-reserved article path with letters, numbers and hyphens.');
+      return basePath;
+    }
     switch (definition.type) {
       case 'boolean': {
         if (typeof value === 'boolean') return value;
@@ -207,6 +217,8 @@ export class SettingsService {
       : this.settingDefinitions;
 
     for (const definition of definitions) {
+      // Changing public URLs is an explicit edit, including when resetting all categories.
+      if (PUBLIC_ROUTING_KEYS.has(definition.key)) continue;
       await this.setSetting(definition.key, definition.defaultValue);
     }
   }

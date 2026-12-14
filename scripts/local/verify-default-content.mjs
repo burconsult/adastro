@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { applyArticleBasePathToHref, resolveArticleNavigationHref } from '../../src/lib/routing/articles.ts';
 import { ensureDockerRunning, ensureSupabaseRunning, queryLocalPostgres } from './lib.mjs';
 
 const REQUIRED_NAV_LINKS = ['/about', '/contact'];
@@ -143,6 +144,8 @@ function loadLinksSetting(key) {
         const normalizedSlug = pageSlug || href.replace(/^\/+|\/+$/g, '').toLowerCase() || 'home';
         if (!/^[a-z0-9-]+$/.test(normalizedSlug)) return null;
         return {
+          type,
+          pageSlug: normalizedSlug,
           label,
           href: normalizedSlug === 'home' ? '/' : `/${normalizedSlug}`
         };
@@ -187,10 +190,6 @@ function main() {
   assert(activeLocales.includes(defaultLocale), `Default locale "${defaultLocale}" is missing from content.locales.`);
   assert(activeLocales.length > 0, 'Expected at least one active locale in content.locales.');
 
-  const requiredTemplates = { home: 'home', about: 'landing', contact: 'landing', [articleBasePath]: 'blog' };
-  const requiredSlugs = Object.keys(requiredTemplates);
-  const requiredSlugsSql = requiredSlugs.map((slug) => quoteSql(slug)).join(',');
-
   const pages = queryJson(`
     SELECT COALESCE(
       json_agg(
@@ -206,11 +205,15 @@ function main() {
       '[]'::json
     )::text
     FROM public.pages
-    WHERE slug = ANY(ARRAY[${requiredSlugsSql}])
+    WHERE status = 'published'
       AND locale = ${quoteSql(defaultLocale)};
   `) || [];
 
   const pagesBySlug = new Map(pages.map((page) => [page.slug, page]));
+  const archiveSlug = pagesBySlug.has(articleBasePath) ? articleBasePath : 'blog';
+  const requiredTemplates = { home: 'home', about: 'landing', contact: 'landing', [archiveSlug]: 'blog' };
+  const requiredSlugs = Object.keys(requiredTemplates);
+  const requiredSlugsSql = requiredSlugs.map((slug) => quoteSql(slug)).join(',');
   for (const [slug, expected] of Object.entries(requiredTemplates)) {
     const page = pagesBySlug.get(slug);
     assert(Boolean(page), `Missing required page slug: ${slug}`);
@@ -268,8 +271,12 @@ function main() {
     { label: 'Contact', href: '/contact' }
   ];
 
-  const topLinks = loadLinksSetting('navigation.topLinks') || fallbackNavLinks;
-  const bottomLinks = loadLinksSetting('navigation.bottomLinks') || fallbackNavLinks;
+  const menuLinks = (key) => (loadLinksSetting(key) || fallbackNavLinks).map((link) => ({
+    ...link,
+    href: resolveArticleNavigationHref(link, articleBasePath, pagesBySlug)
+  }));
+  const topLinks = menuLinks('navigation.topLinks');
+  const bottomLinks = menuLinks('navigation.bottomLinks');
   const articleIndexPath = `/${articleBasePath}`;
 
   for (const [groupName, links] of [
@@ -300,7 +307,7 @@ function main() {
 
   const linkErrors = [];
   for (const href of internalLinks) {
-    const pathname = normalizePath(href);
+    const pathname = normalizePath(applyArticleBasePathToHref(href, { basePath: articleBasePath }));
     const error = validateInternalPath(pathname, {
       articleBasePath,
       pagePaths,

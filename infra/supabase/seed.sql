@@ -357,10 +357,12 @@ JOIN posts p ON p.slug = links.post_slug AND p.locale = 'en'
 JOIN tags t ON t.slug = links.tag_slug
 ON CONFLICT DO NOTHING;
 
--- Seed v1 settings defaults/overrides used by the demo content and footer UI.
--- Core SQL remains the source of truth for the full settings schema.
+-- Initialize missing settings only. Re-seeding must not change public URLs,
+-- enabled languages or an operator's localized labels.
 INSERT INTO site_settings (key, value, category, description)
 VALUES
+  ('content.articleBasePath', to_jsonb('blog'::text), 'content', 'Public URL prefix for article routes.'),
+  ('content.articlePermalinkStyle', to_jsonb('segment'::text), 'content', 'Permalink style for article URLs.'),
   (
     'content.defaultLocale',
     to_jsonb('en'::text),
@@ -433,8 +435,4 @@ VALUES
     'general',
     'Track lightweight first-party page views for the built-in analytics dashboard.'
   )
-ON CONFLICT (key) DO UPDATE
-SET value = EXCLUDED.value,
-    category = EXCLUDED.category,
-    description = EXCLUDED.description,
-    updated_at = NOW();
+ON CONFLICT (key) DO NOTHING;
