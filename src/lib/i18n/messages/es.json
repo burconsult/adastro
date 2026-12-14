@@ -116,6 +116,8 @@
   "core.profile.success.updated": "Perfil actualizado.",
   "core.profile.success.passwordUpdated": "Contraseña actualizada.",
   "core.nav.home": "Inicio",
+  "core.hero.pause": "Pausar animación",
+  "core.hero.play": "Reproducir animación",
   "core.nav.articles": "Artículos",
   "core.nav.about": "Acerca de",
   "core.nav.contact": "Contacto",

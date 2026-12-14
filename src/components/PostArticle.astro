@@ -1,10 +1,11 @@
 ---
-import ResponsiveImage from "@/components/ResponsiveImage.astro";
+import ArticleCover from './ArticleCover.astro';
+import { articleReadingStats } from './article-text';
 import AudioPlayer from "@/components/AudioPlayer";
 import BlogCommentsSlot from "@/lib/components/BlogCommentsSlot";
 import type { BlogPost } from "@/lib/types";
 import { sanitizeHtml } from "@/lib/utils/data-transform";
-import { buildLocalizedPath, toIntlLocale } from "@/lib/i18n/locales";
+import { toIntlLocale } from "@/lib/i18n/locales";
 import { getLocaleMessages, t } from "@/lib/i18n/runtime";
 
 interface Props {
@@ -17,158 +18,112 @@ interface Props {
 const { post, locale, articlesIndexPath, preview = false } = Astro.props;
 const localeMessages = getLocaleMessages(locale);
 const intlLocale = toIntlLocale(locale);
-const authorHref = buildLocalizedPath(`/author/${post.author.slug || post.author.id}/`, locale);
-const publishedAt = post.publishedAt || post.createdAt;
-const updatedAt = post.updatedAt || publishedAt;
-const heroDimensions = post.featuredImage?.dimensions || post.featuredImage?.originalDimensions || {
-  width: 1600,
-  height: 900
-};
-
-const contentText = typeof post.content === 'string'
-  ? post.content.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
-  : '';
+const publishedAt = post.publishedAt ?? post.createdAt;
+const updatedAt = post.updatedAt ?? publishedAt;
+const showUpdated = updatedAt > publishedAt && updatedAt.toDateString() !== publishedAt.toDateString();
 const safeContentHtml = sanitizeHtml(post.content);
-const wordCount = contentText ? contentText.split(/\s+/).length : 0;
-const readMinutes = Math.max(1, Math.ceil(wordCount / 200));
-const showUpdated = updatedAt && publishedAt && updatedAt.getTime() > publishedAt.getTime();
+const { wordCount, readMinutes } = articleReadingStats(safeContentHtml, intlLocale);
 ---
-<article class="bg-background">
-  <div class="mx-auto max-w-6xl px-5 pb-16 pt-8 sm:px-7 sm:pb-20 sm:pt-10 lg:px-8">
-    <header class="mx-auto max-w-4xl space-y-4 sm:space-y-5">
-      <div class="flex flex-wrap items-center gap-2 gap-y-2.5">
-        {post.categories && post.categories.length > 0 ? (
-          post.categories.map((category) => (
-            <a href={buildLocalizedPath(`/category/${category.slug}/`, locale)} data-astro-prefetch="hover" class="badge badge-secondary hover:bg-secondary/80 transition-colors">
-              {category.name}
-            </a>
-          ))
-        ) : (
-          <span class="text-xs font-semibold uppercase tracking-[0.35em] text-primary">{t(localeMessages, 'core.post.categoryFallback', 'Article')}</span>
-        )}
-        {post.tags && post.tags.length > 0 && (
-          post.tags.map((tag) => (
-            <a href={buildLocalizedPath(`/tag/${tag.slug}/`, locale)} data-astro-prefetch="hover" class="badge hover:bg-accent hover:text-accent-foreground transition-colors">
-              #{tag.name}
-            </a>
-          ))
-        )}
-      </div>
-      <h1 class="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl lg:text-5xl">
-        {post.title}
-      </h1>
-      <div class="flex flex-wrap items-center gap-2.5 text-sm text-muted-foreground">
-        <a href={authorHref} data-astro-prefetch="hover" class="font-medium text-foreground hover:text-foreground transition-colors">
-          {t(localeMessages, 'core.post.by', 'By')} {post.author.name}
-        </a>
-        <span class="text-muted-foreground/40">•</span>
-        <time datetime={publishedAt.toISOString()}>
-          {publishedAt.toLocaleDateString(intlLocale, {
-            year: 'numeric',
-            month: 'long',
-            day: 'numeric'
-          })}
-        </time>
-        {showUpdated && (
-          <>
-            <span class="text-muted-foreground/40">•</span>
-            <span>
-              {t(localeMessages, 'core.post.updated', 'Updated')} {updatedAt.toLocaleDateString(intlLocale, {
-                year: 'numeric',
-                month: 'short',
-                day: 'numeric'
-              })}
-            </span>
-          </>
-        )}
-      </div>
-      <div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <span class="inline-flex items-center gap-2 rounded-full border border-border/70 bg-background px-3 py-1">
-          {wordCount.toLocaleString(intlLocale)} {t(localeMessages, 'core.post.words', 'words')}
-        </span>
-        <span class="inline-flex items-center gap-2 rounded-full border border-border/70 bg-background px-3 py-1">
-          {readMinutes} {t(localeMessages, 'core.post.minRead', 'min read')}
-        </span>
-        {post.audioAsset?.url && (
-          <span class="inline-flex items-center gap-2 rounded-full border border-border/70 bg-background px-3 py-1 text-primary">
-            {t(localeMessages, 'core.post.audioAvailable', 'Audio available')}
-          </span>
-        )}
-      </div>
+<article class="mx-auto max-w-6xl px-5 pb-16 pt-8 sm:px-7 sm:pb-20 sm:pt-10 lg:px-8">
+  <ArticleCover {post} {locale} excerpt={post.excerpt?.trim()}>
+    <span>{readMinutes.toLocaleString(intlLocale)} {t(localeMessages, 'core.post.minRead', 'min read')}</span>
+    <span>{wordCount.toLocaleString(intlLocale)} {t(localeMessages, 'core.post.words', 'words')}</span>
+    {showUpdated && (
+      <time datetime={updatedAt.toISOString()}>
+        {t(localeMessages, 'core.post.updated', 'Updated')} {updatedAt.toLocaleDateString(intlLocale, {
+          year: 'numeric', month: 'short', day: 'numeric'
+        })}
+      </time>
+    )}
+  </ArticleCover>
 
-      <div class="mt-8 overflow-hidden rounded-3xl border border-border/80 bg-muted/30 shadow-lg">
-        <ResponsiveImage
-          src={post.featuredImage?.url || '/images/article_image_01.webp'}
-          alt={post.featuredImage?.altText || `Featured image for ${post.title}`}
-          width={heroDimensions.width}
-          height={heroDimensions.height}
-          class="block w-full"
-          priority={true}
-          sizes="(max-width: 1024px) 100vw, 1024px"
+  <div class="reading-column">
+    {post.audioAsset?.url && (
+      <div class="mb-8">
+        <AudioPlayer
+          client:idle
+          src={post.audioAsset.url}
+          type={post.audioAsset.mimeType}
+          label={t(localeMessages, 'core.post.audioVersion', 'Audio version')}
         />
+        <noscript>
+          <audio controls preload="none" class="mt-3 w-full">
+            <source src={post.audioAsset.url} type={post.audioAsset.mimeType} />
+          </audio>
+        </noscript>
       </div>
-    </header>
+    )}
 
-    <section class="mx-auto mt-8 max-w-4xl rounded-3xl border border-border/80 bg-card p-5 shadow-lg sm:mt-10 sm:p-8 lg:p-10">
-      {post.audioAsset?.url && (
-        <div class="mb-8">
-          <AudioPlayer
-            client:idle
-            src={post.audioAsset.url}
-            type={post.audioAsset.mimeType}
-            label={t(localeMessages, 'core.post.audioVersion', 'Audio version')}
-          />
-          <noscript>
-            <audio controls preload="none" class="mt-3 w-full">
-              <source src={post.audioAsset.url} type={post.audioAsset.mimeType} />
-            </audio>
-          </noscript>
-        </div>
-      )}
+    <div
+      class="article-prose prose prose-lg max-w-none prose-headings:scroll-mt-24 prose-a:font-semibold prose-blockquote:border-primary/60"
+      set:html={safeContentHtml}
+    />
 
-      <div class="mb-12">
-        <div class="article-prose prose prose-lg max-w-none text-base leading-relaxed sm:text-lg prose-headings:scroll-mt-24 prose-a:font-semibold prose-a:no-underline hover:prose-a:underline prose-img:rounded-xl prose-img:shadow-md prose-blockquote:border-primary/60 prose-blockquote:bg-muted/60 prose-blockquote:px-4 prose-blockquote:py-2" set:html={safeContentHtml}>
-        </div>
-      </div>
+    <nav class="mt-12 border-t border-border pt-8" aria-label={t(localeMessages, 'core.post.breadcrumb.articles', 'Articles')}>
+      <a href={articlesIndexPath} data-astro-prefetch="hover" class="inline-flex items-center gap-2 text-muted-foreground transition-colors hover:text-foreground">
+        ← {t(localeMessages, 'core.post.backToAll', 'Back to all posts')}
+      </a>
+    </nav>
 
-      <nav class="border-t border-border pt-8" aria-label="Post navigation">
-        <a href={articlesIndexPath} data-astro-prefetch="hover" class="inline-flex items-center gap-2 text-muted-foreground transition-colors hover:text-foreground">
-          ← {t(localeMessages, 'core.post.backToAll', 'Back to all posts')}
-        </a>
-      </nav>
-
-      {!preview && <div class="pt-8">
-        <BlogCommentsSlot
-          client:visible
-          slug={post.slug}
-          postId={post.id}
-          locale={locale}
-          messages={{
-            heading: t(localeMessages, 'comments.heading', 'Comments'),
-            countSingular: t(localeMessages, 'comments.count.singular', 'comment'),
-            countPlural: t(localeMessages, 'comments.count.plural', 'comments'),
-            loadFailed: t(localeMessages, 'comments.loadFailed', 'Failed to load comments'),
-            submitFailed: t(localeMessages, 'comments.submitFailed', 'Failed to submit comment'),
-            signInToComment: t(localeMessages, 'comments.signInToComment', 'Sign in to comment.'),
-            commentsTemporarilyUnavailable: t(localeMessages, 'comments.temporarilyUnavailable', 'Comments are temporarily unavailable while anti-spam settings are being configured.'),
-            posted: t(localeMessages, 'comments.posted', 'Comment posted.'),
-            pending: t(localeMessages, 'comments.pending', 'Comment submitted and pending moderation.'),
-            loading: t(localeMessages, 'comments.loading', 'Loading comments…'),
-            empty: t(localeMessages, 'comments.empty', 'No comments yet. Be the first to respond.'),
-            loginCta: t(localeMessages, 'comments.loginCta', 'Open login'),
-            checkingSignIn: t(localeMessages, 'comments.checkingSignIn', 'Checking sign-in status...'),
-            commentingAs: t(localeMessages, 'comments.commentingAs', 'Commenting as'),
-            name: t(localeMessages, 'comments.name', 'Name'),
-            email: t(localeMessages, 'comments.email', 'Email'),
-            comment: t(localeMessages, 'comments.comment', 'Comment'),
-            website: t(localeMessages, 'comments.website', 'Website'),
-            postComment: t(localeMessages, 'comments.postComment', 'Post comment'),
-            posting: t(localeMessages, 'comments.posting', 'Posting…'),
-            antiSpamLoadFailed: t(localeMessages, 'comments.antiSpamLoadFailed', 'Failed to load anti-spam script.'),
-            antiSpamServiceFailed: t(localeMessages, 'comments.antiSpamServiceFailed', 'Anti-spam service failed to load. Please refresh and try again.')
-          }}
-        />
-      </div>}
-    </section>
+    {!preview && <div class="pt-8">
+      <BlogCommentsSlot
+        client:visible
+        slug={post.slug}
+        postId={post.id}
+        locale={locale}
+        messages={{
+          heading: t(localeMessages, 'comments.heading', 'Comments'),
+          countSingular: t(localeMessages, 'comments.count.singular', 'comment'),
+          countPlural: t(localeMessages, 'comments.count.plural', 'comments'),
+          loadFailed: t(localeMessages, 'comments.loadFailed', 'Failed to load comments'),
+          submitFailed: t(localeMessages, 'comments.submitFailed', 'Failed to submit comment'),
+          signInToComment: t(localeMessages, 'comments.signInToComment', 'Sign in to comment.'),
+          commentsTemporarilyUnavailable: t(localeMessages, 'comments.temporarilyUnavailable', 'Comments are temporarily unavailable while anti-spam settings are being configured.'),
+          posted: t(localeMessages, 'comments.posted', 'Comment posted.'),
+          pending: t(localeMessages, 'comments.pending', 'Comment submitted and pending moderation.'),
+          loading: t(localeMessages, 'comments.loading', 'Loading comments…'),
+          empty: t(localeMessages, 'comments.empty', 'No comments yet. Be the first to respond.'),
+          loginCta: t(localeMessages, 'comments.loginCta', 'Open login'),
+          checkingSignIn: t(localeMessages, 'comments.checkingSignIn', 'Checking sign-in status...'),
+          commentingAs: t(localeMessages, 'comments.commentingAs', 'Commenting as'),
+          name: t(localeMessages, 'comments.name', 'Name'),
+          email: t(localeMessages, 'comments.email', 'Email'),
+          comment: t(localeMessages, 'comments.comment', 'Comment'),
+          website: t(localeMessages, 'comments.website', 'Website'),
+          postComment: t(localeMessages, 'comments.postComment', 'Post comment'),
+          posting: t(localeMessages, 'comments.posting', 'Posting…'),
+          antiSpamLoadFailed: t(localeMessages, 'comments.antiSpamLoadFailed', 'Failed to load anti-spam script.'),
+          antiSpamServiceFailed: t(localeMessages, 'comments.antiSpamServiceFailed', 'Anti-spam service failed to load. Please refresh and try again.')
+        }}
+      />
+    </div>}
   </div>
 </article>
+
+<style>
+  .reading-column { max-width: 44rem; margin: clamp(2rem, 5vw, 4.5rem) auto 0; }
+  .article-prose {
+    font-size: clamp(1.0625rem, 1.6vw, 1.1875rem);
+    line-height: 1.78;
+    overflow-wrap: anywhere;
+  }
+  .article-prose :global(:is(h1,h2,h3)) {
+    font-family: 'Instrument Serif', Georgia, serif;
+    font-weight: 400;
+    line-height: 1.1;
+    letter-spacing: -.022em;
+    text-wrap: balance;
+  }
+  .article-prose :global(:is(h1,h2)) {
+    font-size: clamp(2rem, 3.8vw, 2.875rem);
+    margin-bottom: .55em;
+  }
+  .article-prose :global(h3) { font-size: clamp(1.7rem, 3.2vw, 2.125rem); }
+  .article-prose :global(blockquote) {
+    font-size: 1.2em;
+    font-style: normal;
+    line-height: 1.5;
+  }
+  .article-prose :global(table) { display: block; max-width: 100%; overflow-x: auto; }
+  .article-prose :global(iframe) { max-width: 100%; }
+</style>

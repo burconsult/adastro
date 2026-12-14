@@ -105,14 +105,34 @@ export interface UpdatePost {
   customFields?: Record<string, any>;
 }
 
+// Normalize before changing any relationships. A duplicate UUID in a batch
+// would otherwise fail the insert after the old links were removed.
+function uniqueTermIds(ids?: string[]): string[] | undefined {
+  if (ids === undefined) return undefined;
+  if (!Array.isArray(ids) || ids.some(id => typeof id !== 'string' || !id.trim())) {
+    throw new ValidationError('Invalid taxonomy ID.');
+  }
+  return [...new Set(ids.map(id => id.trim().toLowerCase()))];
+}
+
+function validatePublication(data: UpdatePost, currentStatus?: PostStatus) {
+  if (data.publishedAt !== undefined && !Number.isFinite(data.publishedAt.getTime())) {
+    throw new ValidationError('Invalid publication date.');
+  }
+  if ((data.status ?? currentStatus) !== 'scheduled') return;
+  // Content-only edits keep a queued post's existing schedule. A draft must
+  // never inherit an old publication date when it first enters the queue.
+  if (currentStatus === 'scheduled' && data.publishedAt === undefined) return;
+  if (!data.publishedAt || data.publishedAt.getTime() <= Date.now()) {
+    throw new ValidationError('Choose a future date and time to schedule this post.');
+  }
+}
+
 export class PostRepository extends BaseRepository<BlogPost, CreatePost, UpdatePost> {
   private authorRepo: AuthorRepository;
   private categoryRepo: CategoryRepository;
   private tagRepo: TagRepository;
   private mediaRepo: MediaRepository;
-  private currentUpdatePostId: string | null = null;
-  private currentUpdatePostSlug: string | null = null;
-  private currentUpdatePostLocale: string | null = null;
 
   constructor(useAdmin = false) {
     super('posts', useAdmin);
@@ -178,6 +198,7 @@ export class PostRepository extends BaseRepository<BlogPost, CreatePost, UpdateP
   }
 
   async validateCreate(data: CreatePost): Promise<void> {
+    validatePublication(data);
     const locale = normalizeLocaleCode(data.locale, DEFAULT_LOCALE);
 
     try {
@@ -236,7 +257,8 @@ export class PostRepository extends BaseRepository<BlogPost, CreatePost, UpdateP
     }
   }
 
-  async validateUpdate(data: UpdatePost): Promise<void> {
+  async validateUpdate(data: UpdatePost, current?: Pick<BlogPost, 'id' | 'slug' | 'locale' | 'status'>): Promise<void> {
+    validatePublication(data, current?.status);
     try {
       if (data.title !== undefined && data.title.trim().length === 0) {
         throw new Error('Title cannot be empty');
@@ -259,12 +281,11 @@ export class PostRepository extends BaseRepository<BlogPost, CreatePost, UpdateP
     }
 
     if (data.slug || data.locale) {
-      const targetSlug = (data.slug ?? this.currentUpdatePostSlug ?? '').trim();
-      const targetLocale = normalizeLocaleCode(data.locale ?? this.currentUpdatePostLocale, DEFAULT_LOCALE);
-      if (targetSlug) {
+      const targetSlug = (data.slug ?? current?.slug ?? '').trim();
+      const targetLocale = normalizeLocaleCode(data.locale ?? current?.locale, DEFAULT_LOCALE);
+      if (targetSlug && (targetSlug !== current?.slug || targetLocale !== current?.locale)) {
         const existingPost = await this.findBySlug(targetSlug, targetLocale);
-        const updatingId = this.currentUpdatePostId;
-        if (existingPost && (!updatingId || existingPost.id !== updatingId)) {
+        if (existingPost && existingPost.id !== current?.id) {
           throw new ConflictError('Post with this slug already exists for the selected locale');
         }
       }
@@ -299,6 +320,9 @@ export class PostRepository extends BaseRepository<BlogPost, CreatePost, UpdateP
   async create(data: CreatePost, options: SaveOptions = {}): Promise<BlogPost> {
     const payload: CreatePost = {
       ...data,
+      categoryIds: uniqueTermIds(data.categoryIds),
+      tagIds: uniqueTermIds(data.tagIds),
+      publishedAt: data.publishedAt ?? (data.status === 'published' ? new Date() : undefined),
       locale: normalizeLocaleCode(data.locale, DEFAULT_LOCALE)
     };
 
@@ -350,21 +374,17 @@ export class PostRepository extends BaseRepository<BlogPost, CreatePost, UpdateP
       throw new ConflictError('Schedule a revision instead. Scheduling this published post directly would take it offline.');
     }
 
-    this.currentUpdatePostId = id;
-    this.currentUpdatePostSlug = existingPost.slug;
-    this.currentUpdatePostLocale = existingPost.locale ?? DEFAULT_LOCALE;
-    try {
-      await this.validateUpdate(data);
-    } finally {
-      this.currentUpdatePostId = null;
-      this.currentUpdatePostSlug = null;
-      this.currentUpdatePostLocale = null;
-    }
-
-    const postData = this.mapToDatabase({
+    const payload = {
       ...data,
-      ...(data.locale ? { locale: normalizeLocaleCode(data.locale, DEFAULT_LOCALE) } : {})
-    });
+      categoryIds: uniqueTermIds(data.categoryIds),
+      tagIds: uniqueTermIds(data.tagIds)
+    };
+    await this.validateUpdate(payload, existingPost);
+    const postData = this.mapToDatabase(payload);
+    if (data.publishedAt === undefined && data.status !== existingPost.status) {
+      if (data.status === 'draft') postData.published_at = null;
+      if (data.status === 'published') postData.published_at = new Date().toISOString();
+    }
     const updated = await this.db.executeOptionalQuery<PostRow>(
       async (client) => {
         let query = client
@@ -386,12 +406,12 @@ export class PostRepository extends BaseRepository<BlogPost, CreatePost, UpdateP
       throw new ConflictError('This post changed or was removed. Reload it before saving.');
     }
 
-    if (data.categoryIds !== undefined) {
-      await this.updatePostCategories(id, data.categoryIds);
+    if (payload.categoryIds !== undefined) {
+      await this.updatePostCategories(id, payload.categoryIds);
     }
 
-    if (data.tagIds !== undefined) {
-      await this.updatePostTags(id, data.tagIds);
+    if (payload.tagIds !== undefined) {
+      await this.updatePostTags(id, payload.tagIds);
     }
 
     const withRelations = await this.populateRelations(this.mapFromDatabase(updated));
@@ -687,6 +707,10 @@ export class PostRepository extends BaseRepository<BlogPost, CreatePost, UpdateP
       audioAsset: row.audio ? await this.mediaRepo.mapToMediaAsset(row.audio) : undefined
     })));
     return { posts, total: count ?? posts.length };
+  }
+
+  countByStatus(status: PostStatus): Promise<number> {
+    return this.countRows({ column: 'status', value: status });
   }
 
   async findWithFilters(filters: PostFilters): Promise<BlogPost[]> {

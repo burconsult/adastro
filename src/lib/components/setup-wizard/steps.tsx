@@ -473,7 +473,8 @@ export function RoutingStep({
           <span className="font-medium">Articles base path</span>
           <input
             value={articleBasePath}
-            onChange={(event) => setArticleBasePath(normalizeBasePath(event.target.value))}
+            onChange={(event) => setArticleBasePath(event.target.value)}
+            aria-invalid={!contentRoutingSql}
             className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
             placeholder="articles"
           />
@@ -543,14 +544,15 @@ export function RoutingStep({
           type="button"
           className="btn btn-primary h-8 px-3 text-xs"
           onClick={() => void applyContentRouting()}
-          disabled={applyingRouting}
+          disabled={applyingRouting || !contentRoutingSql}
         >
           {applyingRouting ? 'Saving...' : 'Save URL Settings'}
         </button>
-        <button type="button" className="btn btn-outline h-8 px-3 text-xs" onClick={() => void handleCopy('content routing sql', contentRoutingSql)}>
+        <button type="button" className="btn btn-outline h-8 px-3 text-xs" disabled={!contentRoutingSql} onClick={() => void handleCopy('content routing sql', contentRoutingSql)}>
           Copy SQL Fallback
         </button>
       </div>
+      {!contentRoutingSql && <p role="alert" className="text-xs text-destructive">Choose a non-reserved path with letters, numbers and hyphens.</p>}
       {routingSaveMessage && <p className="text-xs text-muted-foreground">{routingSaveMessage}</p>}
       <pre className="overflow-x-auto rounded-md border border-border/70 bg-background/80 p-3 text-xs text-foreground/90">
         <code>{contentRoutingSql}</code>

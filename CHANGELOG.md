@@ -5,12 +5,16 @@ All notable changes to AdAstro are documented in this file.
 ## Unreleased
 
 ### Added
+- A visual section editor with live desktop, tablet and phone previews, inline heading edits, drag and keyboard reordering, undo, redo and design controls shared with MCP.
+- Cinematic, split and centered hero layouts with image focus and optional CSS motion. Orbit pauses when out of view, respects reduced motion and includes a reader control.
 - Private previews for unsaved pages and posts at desktop, tablet and phone widths.
 - Browser draft recovery, unsaved change warnings and visible save status for both editors.
 - Media library selection for hero images, images, videos and posters. Page sections support duplication and undoing the last removal.
 - Scheduled updates for published posts. Editors can load, replace or cancel one pending update while readers see the current version.
 
 ### Changed
+- Redesigned article listings, article pages, feature grids and calls to action. The homepage keeps its original illustration and defaults to a cinematic hero.
+- Updated Astro, hosting adapters, React, Supabase, the MCP SDK and supporting packages. The Node.js 22 minimum is now 22.23.4.
 - The editor and MCP now use `default`, `home`, `blog` and `landing`. Migration `014` converts pages and saved versions using the retired `content` template.
 - Admin and MCP page saves now commit the page, ordered sections and version history together. Reordering keeps section IDs stable. A stale edit or restore can be rejected before overwriting newer work.
 - MCP lists, lookups and creates support locales. Slug lookups and new content use the site default when the locale is omitted. Updates can check the target language and the last saved timestamp.
@@ -19,6 +23,10 @@ All notable changes to AdAstro are documented in this file.
 - Admin pages use the role in Supabase app metadata. Authors must have a linked author profile to open the workspace.
 
 ### Fixed
+- Content settings resets and setup reruns preserve article routing. Upgrades skip optional content imports. Older articles links, localized menus and archive pagination follow the configured path.
+- The menu picker loads published page titles in batches and previews the configured archive URL. Dashboard counts use database totals. The demo seed preserves existing settings, including active languages.
+- Fixed localized category pages that failed while loading published posts.
+- Future-dated MCP posts wait for publication. Post edits validate locale and slug, and repeated taxonomy selections no longer produce duplicate links.
 - Scheduling an update keeps the post live. The worker pauses stale or unauthorized revisions, preserves the original publication date and records each successful update in the version history and audit log.
 - Scheduling uses local time. SEO previews use the actual slug, locale and article settings. Existing slugs stay stable when the title changes.
 - Navigation fetches only linked page titles. Hero and image sections use responsive image sources when supported.

@@ -116,6 +116,8 @@
   "core.profile.success.updated": "个人资料已更新。",
   "core.profile.success.passwordUpdated": "密码已更新。",
   "core.nav.home": "首页",
+  "core.hero.pause": "暂停动画",
+  "core.hero.play": "播放动画",
   "core.nav.articles": "文章",
   "core.nav.about": "关于",
   "core.nav.contact": "联系",

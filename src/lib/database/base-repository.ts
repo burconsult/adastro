@@ -129,17 +129,18 @@ export abstract class BaseRepository<T, CreateT, UpdateT> {
     );
   }
 
-  async count(): Promise<number> {
-    const result = await this.db.executeQuery(
-      async (client) => {
-        return client
-          .from(this.tableName as any)
-          .select('*', { count: 'exact', head: true });
-      },
-      `count ${this.tableName}`
-    );
+  count(): Promise<number> {
+    return this.countRows();
+  }
 
-    return result.count || 0;
+  protected countRows(filter?: { column: string; value: string }): Promise<number> {
+    return this.db.executeQuery<number>(async (client) => {
+      let query = client.from(this.tableName as any).select('*', { count: 'exact', head: true });
+      if (filter) query = query.eq(filter.column, filter.value);
+      const { count, error } = await query;
+      // A HEAD response has no row data. Pass the count through as the result.
+      return { data: count, error };
+    }, `count ${this.tableName}`);
   }
 
   async exists(id: string): Promise<boolean> {

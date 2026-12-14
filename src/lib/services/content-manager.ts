@@ -71,17 +71,22 @@ export class ContentManager {
 
   // Draft, publish, and scheduling functionality
   async saveDraft(data: CreatePost | (UpdatePost & { id: string })): Promise<BlogPost> {
-    const draftData = { ...data, status: 'draft' as PostStatus };
-
-    if ('id' in data && data.id) {
-      const { id, ...updateData } = draftData;
-      return this.updatePost(id, updateData);
-    } else {
-      return this.createPost(draftData);
+    if ('id' in data) {
+      const { id, ...updateData } = data;
+      if (!id) throw new ValidationError('Missing draft ID');
+      return this.updatePost(id, { ...updateData, status: 'draft' });
     }
+    return this.createPost({ ...data, status: 'draft' });
   }
 
   async publishPost(id: string, publishAt?: Date): Promise<BlogPost> {
+    if (publishAt && !Number.isFinite(publishAt.getTime())) {
+      throw new ValidationError('Invalid publication date');
+    }
+    // A future timestamp alone does not hide a post from published queries.
+    if (publishAt && publishAt.getTime() > Date.now()) {
+      return this.schedulePost(id, { publishAt });
+    }
     const post = await this.getPostOrThrow(id);
 
     if (post.status === 'published') {
@@ -118,7 +123,7 @@ export class ContentManager {
       throw new ValidationError('Cannot schedule an already published post');
     }
 
-    if (options.publishAt <= new Date()) {
+    if (!Number.isFinite(options.publishAt.getTime()) || options.publishAt.getTime() <= Date.now()) {
       throw new ValidationError('Scheduled publish date must be in the future');
     }
 
@@ -424,9 +429,9 @@ export class ContentManager {
       totalTags,
     ] = await Promise.all([
       this.postRepo.count(),
-      this.countPostsByStatus('published'),
-      this.countPostsByStatus('draft'),
-      this.countPostsByStatus('scheduled'),
+      this.postRepo.countByStatus('published'),
+      this.postRepo.countByStatus('draft'),
+      this.postRepo.countByStatus('scheduled'),
       this.categoryRepo.count(),
       this.tagRepo.count(),
     ]);
@@ -439,10 +444,5 @@ export class ContentManager {
       totalCategories,
       totalTags,
     };
-  }
-
-  private async countPostsByStatus(status: PostStatus): Promise<number> {
-    const posts = await this.postRepo.findWithFilters({ status, limit: 1000 }); // Large limit to get all
-    return posts.length;
   }
 }

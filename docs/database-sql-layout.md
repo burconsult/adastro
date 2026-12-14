@@ -42,8 +42,9 @@ Path:
 
 Migration notes:
 - `001_content_locales.sql` upgrades pre-locale installs by adding `posts.locale`/`pages.locale` and locale-scoped uniqueness (`UNIQUE(locale, slug)`).
-- `002_locale_nb_bootstrap.sql` is idempotent and intended for existing `en` content stacks that want Norwegian (`nb`) as active primary locale; it clones/bootstraps localized records where missing.
-- `003_nb_content_translation_hardening.sql` backfills known Norwegian `about` page section content on older installs that were already bootstrapped before the translation fixes landed.
+- The automatic setup and upgrade runner skips `002_locale_nb_bootstrap.sql` and `003_nb_content_translation_hardening.sql`. Both are optional content imports. Run them manually only when intentionally importing the Norwegian starter content. The first replaces the default locale, menus and footer text. The second replaces matching Norwegian sections.
+- Public article URLs use `content.articleBasePath` and `content.articlePermalinkStyle`. Change these explicitly under Content settings. Settings resets preserve those URLs, the default locale and active locales. Setup reruns preserve omitted routing settings. A full database reset destroys stored settings. Fresh installs use `blog` and `segment`.
+- Use `/blog` for a menu or button that should follow a customized archive path. Older Norwegian menus referencing a missing `articles` page resolve to the configured archive. A published page at that slug takes precedence when the archive lives elsewhere.
 - `008_content_versioning.sql` adds private `post_versions` and `page_versions` tables for admin/author version history and restore workflows; inserts are restricted to the server-side allocator functions.
 - `009_privileged_function_surface_hardening.sql` removes the generic privileged settings reader, narrows public storage helpers to fixed bucket-name keys, and revokes direct access to trigger functions.
 - `010_scheduled_publishing.sql` synchronizes scheduled posts into a durable queue and installs an atomic, retrying one-minute worker through Supabase Cron.
@@ -63,7 +64,7 @@ Purpose:
 - Locale-aware baseline settings (`content.defaultLocale`, `content.locales`, site identity/taxonomy localization maps) for deterministic fresh installs
 
 Notes:
-- Safe for demo/dev/fresh installs
+- Use for demo, development or fresh installs. The seed fills missing settings and preserves existing URL and language choices. It replaces matching demo content, including sections on English system pages. Keep it out of production upgrades.
 - Not required for production if you want an empty editorial start
 
 ## Bundled Feature SQL (applied on feature activation)

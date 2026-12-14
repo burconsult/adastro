@@ -1,36 +1,37 @@
 ---
 import type { PageSection } from "@/lib/types";
 import HeroSection from "@/components/sections/HeroSection.astro";
-import InfoBlocksSection from "@/components/sections/InfoBlocksSection.astro";
+import "@/styles/page-sections.css";
 import FeatureGridSection from "@/components/sections/FeatureGridSection.astro";
 import RichTextSection from "@/components/sections/RichTextSection.astro";
 import ImageSection from "@/components/sections/ImageSection.astro";
 import VideoSection from "@/components/sections/VideoSection.astro";
 import CtaSection from "@/components/sections/CtaSection.astro";
 
-const { sections = [], articleBasePath } = Astro.props as {
+const { sections = [], articleBasePath, home } = Astro.props as {
   sections?: PageSection[];
   articleBasePath?: string;
+  home?: boolean;
 };
+const components = new Map([
+  ['hero', HeroSection], ['info_blocks', FeatureGridSection], ['feature_grid', FeatureGridSection],
+  ['rich_text', RichTextSection], ['image', ImageSection], ['video', VideoSection], ['cta', CtaSection]
+]);
 ---
 
 {sections.map((section, index) => {
-  switch (section.type) {
-    case 'hero':
-      return <HeroSection priority={index === 0} content={section.content} articleBasePath={articleBasePath} />;
-    case 'info_blocks':
-      return <InfoBlocksSection content={section.content} />;
-    case 'feature_grid':
-      return <FeatureGridSection content={section.content} />;
-    case 'rich_text':
-      return <RichTextSection content={section.content} />;
-    case 'image':
-      return <ImageSection priority={index === 0} content={section.content} articleBasePath={articleBasePath} />;
-    case 'video':
-      return <VideoSection content={section.content} />;
-    case 'cta':
-      return <CtaSection content={section.content} articleBasePath={articleBasePath} />;
-    default:
-      return null;
-  }
+  const Block = components.get(section.type);
+  if (!Block) return null;
+  const content = section.content as Record<string, any>;
+  const design = content?.design ?? {};
+  const isHomeHero = home && section.type === 'hero' && index === 0;
+  const display = design.typography ?? (isHomeHero || section.type !== 'hero' ? 'editorial' : 'theme');
+  return (
+    <div class="page-band" data-section-index={index} data-section-kind={section.type}
+      data-spacing={design.spacing} data-surface={design.surface} data-typeface={display}
+      data-align={design.align ?? (section.type === 'cta' ? 'center' : undefined)}>
+      <Block content={content} articleBasePath={articleBasePath} priority={index === 0}
+        home={isHomeHero} info={section.type === 'info_blocks'} />
+    </div>
+  );
 })}

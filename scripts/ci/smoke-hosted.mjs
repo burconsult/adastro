@@ -188,6 +188,16 @@ const main = async () => {
   expectHeader(articleIndex.response, articleIndex.pathname, 'content-security-policy', /default-src 'self'/i);
   logPass(articleIndex.pathname, 'article index resolved');
 
+  // Exercise both SSR templates when the site publishes taxonomy links.
+  // A successful article index alone does not run the archive page loaders.
+  for (const kind of ['category', 'tag']) {
+    const link = new RegExp(`href="(/[a-z]{2}(?:-[a-z]{2})?/${kind}/[^"/?#]+/?)"`, 'i');
+    const pathname = articleIndex.html.match(link)?.[1];
+    if (!pathname) continue;
+    await getHtml(pathname);
+    logPass(pathname, `${kind} archive resolved`);
+  }
+
   const adminRedirect = await expectStatus('/admin', [301, 302, 307, 308]);
   const adminLocation = adminRedirect.response.headers.get('location') || '';
   if (!/\/auth\/login/i.test(adminLocation)) {

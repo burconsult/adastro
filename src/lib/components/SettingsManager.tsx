@@ -8,6 +8,7 @@ import {
   DialogTitle,
 } from '@/lib/components/ui/dialog';
 import ThemeCustomizer from '@/lib/components/ThemeCustomizer.tsx';
+import { DEFAULT_ARTICLE_ROUTING, normalizeArticleBasePath, parseArticleBasePath } from '@/lib/routing/articles';
 import { getSettingDefinition } from '@/lib/settings/registry';
 import type { SettingDefinition, SettingsCategory, SiteSetting } from '@/lib/settings/types';
 import { getFeatureSettingsPanels } from '@/lib/features/admin';
@@ -69,6 +70,7 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
   const [importBusy, setImportBusy] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [pageOptions, setPageOptions] = useState<PageOption[]>([]);
+  const [pageOptionsError, setPageOptionsError] = useState(false);
   const [localeOptions, setLocaleOptions] = useState<string[]>(['en']);
   const featurePanels = useMemo(() => getFeatureSettingsPanels(), []);
 
@@ -111,29 +113,30 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
 
   const loadNavigationPageOptions = async () => {
     try {
-      const response = await fetch('/api/admin/pages?status=published&limit=200');
-      if (!response.ok) throw new Error('Failed to load pages');
-      const pages = await response.json();
-      if (!Array.isArray(pages)) {
-        setPageOptions([]);
-        return;
-      }
-
       const grouped = new Map<string, PageOption>();
-      pages.forEach((entry) => {
-        if (!entry || typeof entry !== 'object') return;
-        const slug = typeof entry.slug === 'string' ? entry.slug.trim().toLowerCase() : '';
-        const locale = typeof entry.locale === 'string' ? entry.locale.trim().toLowerCase() : '';
-        const title = typeof entry.title === 'string' ? entry.title.trim() : '';
-        if (!slug || !locale || !title) return;
-        const existing = grouped.get(slug) ?? { slug, titles: {} };
-        existing.titles[locale] = title;
-        grouped.set(slug, existing);
-      });
-
+      let offset = 0;
+      while (true) {
+        const response = await fetch(`/api/admin/pages/menu?offset=${offset}`);
+        if (!response.ok) throw new Error('Failed to load menu pages');
+        const { pages, nextOffset } = await response.json();
+        if (!Array.isArray(pages)) throw new Error('Invalid menu pages');
+        for (const page of pages) {
+          const slug = page.slug.trim().toLowerCase();
+          const locale = page.locale.trim().toLowerCase();
+          const title = page.title.trim();
+          if (!slug || !locale || !title) continue;
+          const existing: PageOption = grouped.get(slug) ?? { slug, titles: {} };
+          existing.titles[locale] = title;
+          grouped.set(slug, existing);
+        }
+        if (nextOffset === null) break;
+        if (!Number.isSafeInteger(nextOffset) || nextOffset <= offset) throw new Error('Invalid menu offset');
+        offset = nextOffset;
+      }
       setPageOptions([...grouped.values()].sort((a, b) => a.slug.localeCompare(b.slug)));
+      setPageOptionsError(false);
     } catch {
-      setPageOptions([]);
+      setPageOptionsError(true);
     }
   };
 
@@ -160,6 +163,10 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
 
   const saveSettings = async () => {
     if (Object.keys(pendingChanges).length === 0) return;
+    if ('content.articleBasePath' in pendingChanges && !parseArticleBasePath(pendingChanges['content.articleBasePath'])) {
+      setError('Choose a valid articles base path in Content Settings.');
+      return;
+    }
 
     try {
       setSaving(true);
@@ -400,7 +407,7 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
 
   const sanitizeMenuLinks = (links: NavLink[]): NavLink[] => (
     links
-      .map((link) => {
+      .map((link): NavLink | null => {
         const type = link.type === 'page' ? 'page' : 'custom';
         const label = link.label.trim();
         const href = link.href.trim();
@@ -602,19 +609,30 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
           );
         }
 
+        const isArchivePath = setting.key === 'content.articleBasePath';
+        const archivePath = isArchivePath ? parseArticleBasePath(currentValue) : null;
         return (
           <div className={disabled ? 'opacity-60' : ''}>
-            <label className="mb-1 block text-sm font-medium text-foreground">
+            <label htmlFor={setting.key} className="mb-1 block text-sm font-medium text-foreground">
               {displayName}
             </label>
             <input
+              id={setting.key}
+              aria-invalid={isArchivePath && !archivePath}
+              aria-describedby={isArchivePath ? 'article-path-preview' : undefined}
               type="text"
               value={currentValue ?? ''}
               onChange={(e) => handleSettingChange(setting.key, e.target.value)}
               className="w-full px-3 py-2 border border-input rounded-md focus:outline-none focus:ring-2 focus:ring-primary disabled:cursor-not-allowed"
               disabled={disabled}
             />
-            {description && (
+            {isArchivePath ? (
+              <p id="article-path-preview" aria-live="polite" className="mt-1 text-xs text-muted-foreground">
+                {archivePath
+                  ? <>Public archive <code>/{archivePath}</code>. The Blog page and its menu links follow this address. Resetting content settings keeps it.</>
+                  : 'Choose an unused path like articles or field-notes. Use letters, numbers and hyphens. System paths are reserved.'}
+              </p>
+            ) : description && (
               <p className="mt-1 text-xs text-muted-foreground">
                 {description}
               </p>
@@ -676,8 +694,10 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
     const { title, description, settingKey, addLabel, placeholderLabel, placeholderHref, mode = 'simple' } = options;
     const links = normalizeNavLinks(getSettingValue(settingKey));
     const isMenuEditor = mode === 'menu';
+    const archiveSlug = normalizeArticleBasePath(getSettingValueGlobal('content.articleBasePath'));
+    const archiveTarget = DEFAULT_ARTICLE_ROUTING.basePath;
     const pageChoices = pageOptions
-      .filter((option) => option.slug !== 'home')
+      .filter((option) => !['home', archiveSlug, archiveTarget].includes(option.slug))
       .map((option) => {
       const localizedTitles = Object.entries(option.titles)
         .map(([locale, value]) => `${locale}: ${value}`)
@@ -687,6 +707,16 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
         label: localizedTitles ? `${option.slug} (${localizedTitles})` : option.slug
       };
     });
+
+    const menuPageSlug = (slug?: string) => {
+      if (slug === archiveSlug || (slug === 'articles' && !pageChoices.some((choice) => choice.slug === slug))) return archiveTarget;
+      return slug || 'home';
+    };
+
+    const effectiveMenuPath = (link: NavLink) => {
+      const selected = menuPageSlug(normalizePageSlug(link.pageSlug || link.href) ?? 'home');
+      return pageSlugToHref(selected === archiveTarget ? archiveSlug : selected);
+    };
 
     const buildEmptyLink = (): NavLink => (
       isMenuEditor
@@ -793,7 +823,7 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
                       <>
                         <select
                           className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                          value={link.pageSlug || 'home'}
+                          value={menuPageSlug(link.pageSlug)}
                           onChange={(event) => {
                             const nextSlug = normalizePageSlug(event.target.value) || 'home';
                             updateLinkAt(index, {
@@ -805,6 +835,7 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
                           }}
                         >
                           <option value="home">home</option>
+                          <option value={archiveTarget}>Articles archive (/{archiveSlug})</option>
                           {pageChoices.map((choice) => (
                             <option key={choice.slug} value={choice.slug}>
                               {choice.label}
@@ -856,7 +887,7 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
                   </div>
                   {link.type === 'page' && (
                     <p className="text-xs text-muted-foreground">
-                      Internal page link path: <span className="font-mono">{pageSlugToHref(normalizePageSlug(link.pageSlug || link.href || 'home') || 'home')}</span>.
+                      Internal page link path: <span className="font-mono">{effectiveMenuPath(link)}</span>.
                       Leave label override empty to use the localized page title.
                     </p>
                   )}
@@ -966,13 +997,15 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
   const renderNavigationSettings = () => {
     const attributionSetting = getSettingByKey('navigation.footerAttribution');
     const attributionUrlSetting = getSettingByKey('navigation.footerAttributionUrl');
-    const configuredArticleBasePath = String(getSettingValue('content.articleBasePath') || '').trim();
-    const articlePathPlaceholder = configuredArticleBasePath
-      ? `/${configuredArticleBasePath.replace(/^\/+|\/+$/g, '')}`
-      : '/articles';
+    const articlePathPlaceholder = `/${normalizeArticleBasePath(getSettingValueGlobal('content.articleBasePath'))}`;
 
     return (
       <div className="space-y-6">
+        {pageOptionsError && (
+          <p role="alert" className="text-sm text-destructive">
+            Could not load published pages. <button type="button" className="underline" onClick={() => void loadNavigationPageOptions()}>Retry</button>
+          </p>
+        )}
         {renderLinkEditor({
           title: 'Header navigation',
           description: 'Mix internal page links (localized automatically) and custom/external links.',
@@ -1212,7 +1245,9 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
           <DialogHeader>
             <DialogTitle>Reset settings</DialogTitle>
             <DialogDescription>
-              {resetDialog.category
+              {resetDialog.category === 'content'
+                ? 'Reset content defaults? Article URLs and active locales will stay unchanged.'
+                : resetDialog.category
                 ? `This will reset all ${resetDialog.category} settings to their default values.`
                 : 'This will reset the selected settings to their default values.'}
             </DialogDescription>

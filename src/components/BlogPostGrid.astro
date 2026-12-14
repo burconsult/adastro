@@ -21,47 +21,32 @@ const {
 } = Astro.props;
 const locale = normalizeLocaleCode(Astro.locals.locale ?? posts[0]?.locale, 'en');
 const localeMessages = getLocaleMessages(locale);
-
-const postCount = posts.length;
-const effectiveVariant = variant === 'featured-first' && postCount < 3 ? 'default' : variant;
-
-const gridColumns = (() => {
-  if (effectiveVariant === 'featured-first') {
-    if (postCount <= 1) return 'grid-cols-1';
-    if (postCount === 2) return 'grid-cols-1 md:grid-cols-2';
-    return 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3';
-  }
-
-  if (postCount <= 1) return 'grid-cols-1';
-  if (postCount === 2) return 'grid-cols-1 md:grid-cols-2';
-  if (postCount <= 6) return 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3';
-  return 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4';
-})();
-
-const gridWidth = (() => {
-  if (postCount <= 1) return 'mx-auto max-w-3xl';
-  if (postCount === 2) return 'mx-auto max-w-5xl';
-  if (postCount <= 4) return 'mx-auto max-w-6xl';
-  return '';
-})();
+const featured = variant === 'featured-first' && posts.length > 0;
+const remaining = featured ? posts.slice(3) : posts;
 ---
 
-<div class={`grid w-full items-stretch gap-5 sm:gap-6 lg:gap-7 ${gridColumns} ${gridWidth}`}>
-  {posts.map((post, index) => {
-    // For featured-first variant, make the first post featured
-    const cardVariant = effectiveVariant === 'featured-first' && index === 0 ? 'featured' : 'default';
-    
-    return (
-      <BlogPostCard
-        post={post}
-        variant={cardVariant}
-        showExcerpt={showExcerpts}
-        showTags={showTags}
-        showCategories={showCategories}
-      />
-    );
-  })}
-</div>
+{featured && (
+  <div class="front-page">
+    <BlogPostCard
+      post={posts[0]}
+      variant="featured"
+      showExcerpt={showExcerpts}
+      {showTags}
+      {showCategories}
+    />
+    {posts.slice(1, 3).map((post) => (
+      <BlogPostCard post={post} variant="compact" showExcerpt={false} {showTags} {showCategories} />
+    ))}
+  </div>
+)}
+
+{remaining.length > 0 && (
+  <div class:list={['stories', { continued: featured }]}>
+    {remaining.map((post) => (
+      <BlogPostCard {post} showExcerpt={showExcerpts} {showTags} {showCategories} />
+    ))}
+  </div>
+)}
 
 {posts.length === 0 && (
   <div class="flex items-center justify-center min-h-[400px] rounded-xl border-2 border-dashed border-border">
@@ -76,3 +61,21 @@ const gridWidth = (() => {
     </div>
   </div>
 )}
+
+<style>
+  .front-page, .stories {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(1.5rem, 3vw, 2.25rem);
+  }
+  .continued {
+    margin-top: clamp(1.5rem, 3vw, 2.25rem);
+    padding-top: clamp(1.5rem, 3vw, 2.25rem);
+    border-top: 1px solid hsl(var(--foreground) / .35);
+  }
+  .stories { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
+  .stories:has(> :only-child) { max-width: 42rem; margin-inline: auto; }
+  @media (min-width: 48rem) {
+    .front-page:has(> :nth-child(3)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>

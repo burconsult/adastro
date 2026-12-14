@@ -7,6 +7,7 @@ import AuthHashRecoveryScript from "@/components/AuthHashRecoveryScript.astro";
 import ToastHost from "@/lib/components/ui/ToastHost.tsx";
 import FooterNewsletterSlot from "@/lib/components/FooterNewsletterSlot";
 import { getNavigationPageTitles } from "@/lib/database/navigation";
+import { resolveArticleNavigationHref } from "@/lib/routing/articles";
 import { isFeatureActive } from "@/lib/features/state";
 import { authService } from "@/lib/auth/auth-helpers";
 import { getSiteContentRouting, getSiteCustomScripts, getSiteExternalAnalytics, getSiteIdentity, getSiteLocaleConfig, getSiteNavigation, getSiteSeoDefaults, getSiteSocialProfiles, getSiteTheme } from "@/lib/site-config";
@@ -79,7 +80,7 @@ const localeMessages = getLocaleMessages(currentLocale);
 const defaultLocaleMessages = currentLocale === siteLocaleConfig.defaultLocale
   ? localeMessages
   : getLocaleMessages(siteLocaleConfig.defaultLocale);
-const LOCALIZED_HREF_SKIP_PREFIXES = ['/admin', '/api', '/setup', '/mcp', '/_astro', '/images', '/scripts', '/favicon'];
+const LOCALIZED_HREF_SKIP_PREFIXES = [...siteLocaleConfig.locales.map(locale => `/${locale}`), '/admin', '/api', '/setup', '/mcp', '/_astro', '/images', '/scripts', '/favicon'];
 const localizeSiteHref = (href: string) => localizeHref(href, currentLocale, { skipPrefixes: LOCALIZED_HREF_SKIP_PREFIXES });
 const { localizedPageTitlesBySlug, defaultLocalePageTitlesBySlug } = await getNavigationPageTitles(
   [...siteNavigation.topLinks, ...siteNavigation.bottomLinks, ...siteNavigation.footerLinks],
@@ -192,14 +193,14 @@ const resolveNavLabelForLocale = (link: (typeof siteNavigation.topLinks)[number]
 
   return localizeDefaultLabel(link.label, baseHref, normalizedSlug || link.pageSlug);
 };
-const resolveNavHrefForLocale = (link: (typeof siteNavigation.topLinks)[number]): string => {
-  const explicitLocaleHref = getLocaleOverrideValue(link.hrefByLocale, currentLocale);
-  const baseHref = explicitLocaleHref || link.href || '';
-  return localizeSiteHref(baseHref);
-};
 const resolveLocalizedNavLink = (link: (typeof siteNavigation.topLinks)[number]) => {
-  const baseHref = getLocaleOverrideValue(link.hrefByLocale, currentLocale) || link.href || '';
-  const href = resolveNavHrefForLocale(link);
+  const baseHref = resolveArticleNavigationHref(
+    link,
+    siteContentRouting.articleBasePath,
+    localizedPageTitlesBySlug,
+    getLocaleOverrideValue(link.hrefByLocale, currentLocale)
+  );
+  const href = localizeSiteHref(baseHref);
   const label = resolveNavLabelForLocale(link, baseHref);
   return { ...link, href, label };
 };

@@ -8,9 +8,17 @@ export class PageInputError extends Error {}
 
 const text = z.string().optional();
 const heading = { heading: text };
+const design = z.object({
+  spacing: z.enum(['compact', 'standard', 'generous']).optional(),
+  surface: z.enum(['plain', 'tint', 'ink']).optional(),
+  typography: z.enum(['theme', 'editorial']).optional(),
+  align: z.enum(['left', 'center']).optional()
+}).strict().optional();
 const media = { imageUrl: text, imageAlt: text, imageWidth: z.number().positive().optional(), imageHeight: z.number().positive().optional() };
 const grid = {
   ...heading,
+  columns: z.union([z.literal(2), z.literal(3), z.literal(4)]).optional(),
+  treatment: z.enum(['cards', 'numbered', 'lines']).optional(),
   subtitle: text,
   items: z.array(z.object({ title: text, description: text, badge: text }).passthrough()).optional()
 };
@@ -19,7 +27,7 @@ function section<T extends string, S extends z.ZodRawShape>(type: T, fields: S) 
   return z.object({
     id: z.string().uuid().optional(),
     type: z.literal(type),
-    content: z.object(fields).passthrough().optional(),
+    content: z.object({ ...fields, design }).passthrough().optional(),
     orderIndex: z.number().int().nonnegative().max(2147483647).optional()
   });
 }
@@ -28,6 +36,9 @@ function section<T extends string, S extends z.ZodRawShape>(type: T, fields: S) 
 // content metadata on round trips, including fields the current UI cannot edit.
 export const pageSectionInputSchema = z.discriminatedUnion('type', [
   section('hero', {
+    layout: z.enum(['cinematic', 'split', 'centered']).optional(),
+    motion: z.enum(['orbit', 'still']).optional(),
+    focalPoint: z.number().int().min(0).max(100).optional(),
     ...heading, ...media, label: text, subheading: text, primaryCtaLabel: text,
     primaryCtaHref: text, secondaryCtaLabel: text, secondaryCtaHref: text
   }),

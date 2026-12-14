@@ -1,5 +1,7 @@
 ---
+import ArticleCover from './ArticleCover.astro';
 import ResponsiveImage from './ResponsiveImage.astro';
+import { articleExcerpt } from './article-text';
 import type { BlogPost } from '@/lib/types/index.js';
 import { getSiteContentPreferences, getSiteContentRouting } from '@/lib/site-config';
 import { buildArticlePostPath } from '@/lib/routing/articles';
@@ -21,142 +23,137 @@ const {
   showTags = true,
   showCategories = false
 } = Astro.props;
-const contentRouting = await getSiteContentRouting();
-const contentPreferences = await getSiteContentPreferences();
-const cardLocale = normalizeLocaleCode(post.locale ?? Astro.locals.locale, 'en');
-const localeMessages = getLocaleMessages(cardLocale);
-const intlLocale = toIntlLocale(cardLocale);
-const postHref = buildArticlePostPath(post.slug, post.publishedAt || post.createdAt, {
+const [contentRouting, contentPreferences] = await Promise.all([getSiteContentRouting(), getSiteContentPreferences()]);
+const locale = normalizeLocaleCode(post.locale ?? Astro.locals.locale, 'en');
+const messages = getLocaleMessages(locale);
+const date = post.publishedAt ?? post.createdAt;
+const href = buildArticlePostPath(post.slug, date, {
   basePath: contentRouting.articleBasePath,
   permalinkStyle: contentRouting.articlePermalinkStyle,
-  localePrefix: cardLocale
+  localePrefix: locale
 });
-const excerptLimit = contentPreferences.excerptLength;
-const excerptText = typeof post.excerpt === 'string' ? post.excerpt.trim() : '';
-const excerpt = excerptText.length > excerptLimit
-  ? `${excerptText.slice(0, Math.max(0, excerptLimit - 1)).trimEnd()}…`
-  : excerptText;
-
-const intrinsicDimensions = post.featuredImage?.dimensions || post.featuredImage?.originalDimensions;
-const fallbackDimensions = variant === 'featured'
-  ? { width: 2100, height: 900 }
-  : variant === 'compact'
-    ? { width: 900, height: 900 }
-    : { width: 1280, height: 720 };
-const imageWidth = intrinsicDimensions?.width || fallbackDimensions.width;
-const imageHeight = intrinsicDimensions?.height || fallbackDimensions.height;
-const titleClampClass = variant === 'featured' ? 'line-clamp-3' : 'line-clamp-2';
-
-const cardClasses = {
-  default: 'blog-post-card',
-  compact: 'blog-post-card blog-post-card--compact',
-  featured: 'blog-post-card blog-post-card--featured'
-};
+const excerpt = showExcerpt ? articleExcerpt(post.excerpt, contentPreferences.excerptLength) : '';
+const image = post.featuredImage;
+const dimensions = image?.dimensions ?? image?.originalDimensions;
+const compact = variant === 'compact';
 ---
 
-<article class={`group blog-post-card-shell relative block h-full overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg focus-within:ring-2 focus-within:ring-ring/40 motion-reduce:transition-none motion-reduce:hover:transform-none ${variant === 'featured' ? 'md:col-span-2' : ''} ${variant === 'compact' ? 'sm:flex' : ''}`}>
-  <div class="pointer-events-none absolute inset-0 bg-gradient-to-br from-primary/10 via-transparent to-accent/20 opacity-0 transition-opacity duration-300 group-hover:opacity-100"></div>
-  <div class="blog-post-card-inner relative h-full overflow-hidden rounded-2xl bg-card">
-    <div class={`flex h-full ${variant === 'compact' ? 'sm:flex-row' : 'flex-col'}`}>
-      <!-- Featured Image -->
-        <div class={`relative overflow-hidden ${variant === 'compact' ? 'sm:w-1/3 sm:aspect-square' : variant === 'featured' ? 'aspect-[21/9]' : 'aspect-video'}`}>
-          <a href={postHref} data-astro-prefetch="viewport" class="block w-full h-full">
-            <ResponsiveImage
-              src={post.featuredImage?.url || '/images/article_image_01.webp'}
-              alt={post.featuredImage?.altText || `Featured image for ${post.title}`}
-              width={imageWidth}
-              height={imageHeight}
-              class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none"
-              loading="lazy"
-              priority={variant === 'featured'}
-              sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-            />
-          </a>
-        <div class="absolute inset-0 bg-gradient-to-t from-[hsl(var(--media-overlay-start)/0.92)] via-[hsl(var(--media-overlay-end)/0.44)] to-transparent"></div>
-        {post.audioAsset?.url && (
-          <span class="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full border border-inverse-foreground/25 bg-inverse/72 px-2.5 py-1 text-[11px] font-medium uppercase tracking-wide text-inverse-foreground shadow-sm backdrop-blur-sm">
-            <span aria-hidden="true">♪</span>
-            {t(localeMessages, 'core.blog.audioBadge', 'Audio')}
-          </span>
-        )}
-        
-        <!-- Mobile-optimized overlay content -->
-        <div class="absolute bottom-0 left-0 right-0 p-4 text-inverse-foreground">
-          <div class="mb-2 flex flex-wrap items-center gap-2 text-xs text-inverse-foreground/80">
-            <span>{t(localeMessages, 'core.blog.by', 'By')} {post.author.name}</span>
-            <span>•</span>
-            <span>{(post.publishedAt || post.createdAt).toLocaleDateString(intlLocale)}</span>
-          </div>
-          <h2 class={`font-semibold leading-tight break-words ${titleClampClass} ${variant === 'featured' ? 'text-2xl md:text-3xl' : variant === 'compact' ? 'text-lg' : 'text-xl'}`}>
-            <a href={postHref} data-astro-prefetch="hover" class="text-inherit no-underline decoration-transparent hover:text-inherit hover:no-underline focus:text-inherit focus:no-underline focus:outline-none">
-              {post.title}
-            </a>
-          </h2>
-        </div>
+{variant === 'featured' ? (
+  <article class="lead">
+    <ArticleCover {post} {locale} {href} {excerpt} {showCategories} {showTags} />
+  </article>
+) : (
+  <article class:list={['story', { compact }]}>
+    {image?.url && (
+      <div class="art">
+        <ResponsiveImage
+          src={image.url}
+          alt={image.altText || ''}
+          width={dimensions?.width || 1280}
+          height={dimensions?.height || 720}
+          sizes={compact ? '(max-width: 767px) 25vw, 132px' : '(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 33vw'}
+        />
       </div>
-
-      <!-- Post Content -->
-      <div class={`blog-post-card-content flex h-full flex-1 flex-col gap-3 p-4 sm:p-5 lg:p-6 ${variant === 'compact' ? 'sm:w-2/3' : ''}`}>
-        {showExcerpt && excerpt && (
-          <p class={`line-clamp-3 text-muted-foreground leading-relaxed ${variant === 'featured' ? 'text-base' : 'text-sm'}`}>{excerpt}</p>
-        )}
-
-        <!-- Categories -->
-        {showCategories && post.categories && post.categories.length > 0 && (
-          <div class="flex flex-wrap gap-2">
-            {post.categories.map((category) => (
-              <a href={buildLocalizedPath(`/category/${category.slug}/`, cardLocale)} data-astro-prefetch="hover" class="badge badge-secondary hover:bg-secondary/80 transition-colors">
-                {category.name}
-              </a>
-            ))}
-          </div>
-        )}
-
-        <!-- Tags -->
-        {showTags && post.tags && post.tags.length > 0 && (
-          <div class="flex flex-wrap gap-2">
-            {post.tags.map((tag) => (
-              <a href={buildLocalizedPath(`/tag/${tag.slug}/`, cardLocale)} data-astro-prefetch="hover" class="badge hover:bg-accent hover:text-accent-foreground transition-colors">
-                #{tag.name}
-              </a>
-            ))}
-          </div>
-        )}
-
-        <!-- Read More Button -->
-        <div class="blog-post-card-read-more-wrap mt-auto pt-2">
-          <a href={postHref} data-astro-prefetch="hover" class="blog-post-card-read-more inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring h-9 px-4 py-2 bg-primary text-primary-foreground hover:bg-primary/90 sm:w-auto w-full">
-            {t(localeMessages, 'core.blog.readMore', 'Read more')}
-            <span class="sr-only">{t(localeMessages, 'core.blog.aboutSuffix', 'about')} {post.title}</span>
-          </a>
-        </div>
+    )}
+    <div class="summary">
+      <div class="meta">
+        {showCategories && post.categories?.map((category) => (
+          <a href={buildLocalizedPath(`/category/${category.slug}`, locale)} data-astro-prefetch="hover">{category.name}</a>
+        ))}
+        <time datetime={date.toISOString()}>
+          {date.toLocaleDateString(toIntlLocale(locale), { day: 'numeric', month: 'short', year: 'numeric' })}
+        </time>
+        {post.audioAsset?.url && <span><span aria-hidden="true">♫</span> {t(messages, 'core.blog.audioBadge', 'Audio')}</span>}
       </div>
+      <h2>
+        <a class="story-link" href={href} data-astro-prefetch="hover">{post.title}</a>
+      </h2>
+      {!compact && (
+        <p class="byline">{t(messages, 'core.blog.by', 'By')} {post.author.name}</p>
+      )}
+      {excerpt && <p class="line-clamp-3">{excerpt}</p>}
+      {showTags && post.tags?.length > 0 && (
+        <div class="keywords">
+          {post.tags.map((tag) => (
+            <a href={buildLocalizedPath(`/tag/${tag.slug}`, locale)} data-astro-prefetch="hover">#{tag.name}</a>
+          ))}
+        </div>
+      )}
+      {!compact && (
+        <span aria-hidden="true" class="read">{t(messages, 'core.blog.readMore', 'Read more')} →</span>
+      )}
     </div>
-  </div>
-</article>
+  </article>
+)}
 
 <style>
-  /* Screen reader only content */
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
+  .lead { grid-column: 1 / -1; min-width: 0; }
+  .story {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    gap: 1.125rem;
+    min-width: 0;
+    color: hsl(var(--foreground));
+    overflow-wrap: anywhere;
   }
-
-  /* Touch-friendly interactions */
-  @media (hover: none) and (pointer: coarse) {
-    .group:hover {
-      transform: none;
-    }
-    
-    .group:active {
-      transform: scale(0.98);
-    }
+  .art {
+    overflow: hidden;
+    aspect-ratio: 16 / 10;
+    background: hsl(var(--muted));
+  }
+  .art :global(picture), .art :global(img) { width: 100%; height: 100%; object-fit: cover; }
+  .summary {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: .6rem;
+    flex: 1;
+    color: hsl(var(--muted-foreground));
+    font-size: .9375rem;
+    line-height: 1.55;
+  }
+  .byline, .keywords { font-size: .8125rem; }
+  .meta, .keywords { display: flex; flex-wrap: wrap; gap: .25rem .75rem; }
+  .meta {
+    font-size: .6875rem;
+    line-height: 1.4;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: .075em;
+  }
+  .meta a { font-weight: 600; color: hsl(var(--foreground)); }
+  h2 {
+    font-family: var(--font-body);
+    font-size: clamp(1.25rem, 2.2vw, 1.625rem);
+    line-height: 1.16;
+    font-weight: 600;
+    letter-spacing: -.025em;
+    text-wrap: pretty;
+    color: hsl(var(--foreground));
+  }
+  a { color: inherit; }
+  a:hover, a:focus-visible {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: .16em;
+  }
+  .story-link::after { content: ''; position: absolute; inset: 0; }
+  .story-link:focus-visible::after { outline: 3px solid hsl(var(--ring)); outline-offset: 4px; }
+  .meta a, .keywords a { position: relative; z-index: 1; }
+  .read { color: hsl(var(--link)); font-weight: 600; margin-top: auto; }
+  .compact { flex-direction: row; gap: clamp(.875rem, 1.7vw, 1.375rem); }
+  .compact .art {
+    flex: 0 0 26%;
+    max-width: 8.25rem;
+    aspect-ratio: 1.2;
+    align-self: flex-start;
+  }
+  .compact .summary { gap: .4rem; }
+  .compact h2 { font-size: clamp(1.125rem, 1.85vw, 1.375rem); }
+  @media (prefers-reduced-motion: no-preference) and (hover: hover) {
+    .art :global(img) { transition: transform .4s cubic-bezier(.2,.7,.3,1); }
+    .story:has(.story-link:hover) .art :global(img) { transform: scale(1.04); }
   }
 </style>

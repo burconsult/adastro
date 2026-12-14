@@ -109,6 +109,16 @@ describe('SettingsService', () => {
       await expect(service.setSetting('unknown.key', 'value')).rejects.toThrow('Unknown setting key: unknown.key');
     });
 
+    it('stores canonical custom archive paths and rejects invalid or reserved routes', async () => {
+      mockRepository.findByKey.mockResolvedValue(null);
+      await service.setSetting('content.articleBasePath', '/Field-Notes/');
+      expect(mockRepository.upsert).toHaveBeenCalledWith(expect.objectContaining({ value: 'field-notes' }));
+      for (const value of ['admin', 'search', 'home', 'two/slugs', '']) {
+        await expect(service.setSetting('content.articleBasePath', value)).rejects.toThrow(/article path/);
+      }
+      expect(mockRepository.upsert).toHaveBeenCalledTimes(1);
+    });
+
     it('should validate string settings', async () => {
       await expect(service.setSetting('site.title', '')).rejects.toThrow("Setting 'site.title' is required");
     });
@@ -265,13 +275,18 @@ describe('SettingsService', () => {
   });
 
   describe('resetToDefaults', () => {
-    it('should reset all settings to defaults', async () => {
+    it.each([undefined, 'content'])('preserves public article URLs on a %s reset', async (category) => {
       mockRepository.findByKey.mockResolvedValue(null);
       mockRepository.upsert.mockResolvedValue({});
 
-      await service.resetToDefaults();
+      await service.resetToDefaults(category);
 
-      expect(mockRepository.upsert).toHaveBeenCalledTimes(getAllSettingDefinitions().length);
+      const keys = mockRepository.upsert.mock.calls.map(([setting]: [{ key: string }]) => setting.key);
+      expect(keys).not.toContain('content.articleBasePath');
+      expect(keys).not.toContain('content.articlePermalinkStyle');
+      expect(keys).not.toContain('content.defaultLocale');
+      expect(keys).not.toContain('content.locales');
+      expect(keys).toContain('content.postsPerPage');
     });
 
     it('should reset category settings to defaults', async () => {

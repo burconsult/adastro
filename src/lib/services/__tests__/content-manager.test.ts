@@ -68,6 +68,7 @@ describe('ContentManager', () => {
       findBySlugOrThrow: vi.fn(),
       findWithFilters: vi.fn(),
       processScheduledPosts: vi.fn(),
+      countByStatus: vi.fn(),
       count: vi.fn(),
     } as any;
 
@@ -234,6 +235,19 @@ describe('ContentManager', () => {
       mockPostRepo.findByIdWithRelations.mockResolvedValue(mockPost);
 
       await expect(contentManager.publishPost('post-1')).rejects.toThrow(ValidationError);
+    });
+
+    it('queues a future publish request without exposing the draft', async () => {
+      const publishedAt = new Date(Date.now() + 60_000);
+      mockPostRepo.findByIdWithRelations.mockResolvedValue({ ...mockPost, status: 'draft' });
+      mockPostRepo.update.mockResolvedValue({ ...mockPost, status: 'scheduled', publishedAt });
+      await contentManager.publishPost('post-1', publishedAt);
+      expect(mockPostRepo.update).toHaveBeenCalledExactlyOnceWith('post-1', { status: 'scheduled', publishedAt });
+    });
+
+    it('rejects a malformed publication date instead of publishing immediately', async () => {
+      await expect(contentManager.publishPost('post-1', new Date('invalid'))).rejects.toThrow(ValidationError);
+      expect(mockPostRepo.update).not.toHaveBeenCalled();
     });
 
     it('should unpublish a published post', async () => {
@@ -573,19 +587,21 @@ describe('ContentManager', () => {
 
   describe('Content statistics', () => {
     it('should get content statistics', async () => {
-      mockPostRepo.count.mockResolvedValue(100);
-      mockPostRepo.findWithFilters
-        .mockResolvedValueOnce(new Array(50).fill(mockPost)) // published
-        .mockResolvedValueOnce(new Array(30).fill(mockPost)) // draft
-        .mockResolvedValueOnce(new Array(20).fill(mockPost)); // scheduled
+      mockPostRepo.count.mockResolvedValue(2050);
+      mockPostRepo.countByStatus
+        .mockResolvedValueOnce(2000)
+        .mockResolvedValueOnce(30)
+        .mockResolvedValueOnce(20);
       mockCategoryRepo.count.mockResolvedValue(10);
       mockTagRepo.count.mockResolvedValue(25);
 
       const result = await contentManager.getContentStats();
 
+      expect(mockPostRepo.findWithFilters).not.toHaveBeenCalled();
+      expect(mockPostRepo.countByStatus.mock.calls).toEqual([['published'], ['draft'], ['scheduled']]);
       expect(result).toEqual({
-        totalPosts: 100,
-        publishedPosts: 50,
+        totalPosts: 2050,
+        publishedPosts: 2000,
         draftPosts: 30,
         scheduledPosts: 20,
         totalCategories: 10,

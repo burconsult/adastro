@@ -1,7 +1,7 @@
 ---
 import PageSections from "@/components/PageSections.astro";
 import { editorJsToHtml, normalizeEditorJsData } from "@/lib/editorjs";
-import { applyArticleBasePathToHref } from "@/lib/routing/articles";
+import { applyArticleBasePathToHtml } from "@/lib/routing/articles";
 import { getSiteContentRouting } from "@/lib/site-config";
 import { sanitizeHtml } from "@/lib/utils/data-transform";
 import type { Page } from "@/lib/types";
@@ -11,20 +11,16 @@ const blocks = normalizeEditorJsData(page.contentBlocks ?? {});
 const contentHtml = page.contentHtml || editorJsToHtml(blocks);
 const contentRouting = await getSiteContentRouting();
 const localePrefix = typeof Astro.locals.locale === 'string' ? Astro.locals.locale : undefined;
-const normalizedContentHtml = contentHtml.replace(/(href=["'])\/blog(\/[^"']*)?(["'])/g, (_match, prefix, suffix = '', suffixQuote) => {
-  const href = `/blog${suffix}`;
-  const mapped = applyArticleBasePathToHref(href, {
-    basePath: contentRouting.articleBasePath,
-    localePrefix
-  });
-  return `${prefix}${mapped}${suffixQuote}`;
+const normalizedContentHtml = applyArticleBasePathToHtml(contentHtml, {
+  basePath: contentRouting.articleBasePath,
+  localePrefix
 });
 const safeHtml = sanitizeHtml(normalizedContentHtml);
 const hasSections = page.template !== 'default' && (page.sections?.length ?? 0) > 0;
 ---
 
 {hasSections ? (
-  <PageSections sections={page.sections} articleBasePath={contentRouting.articleBasePath} />
+  <PageSections sections={page.sections} articleBasePath={contentRouting.articleBasePath} home={page.slug === 'home'} />
 ) : (
   <section class="mx-auto max-w-3xl px-6 py-16 sm:px-8">
     {showTitle && (

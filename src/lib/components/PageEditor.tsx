@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ToastProvider, useToast } from '@/lib/components/ui/toast';
 import { EditorJSEditor } from '@/lib/components/EditorJSEditor';
 import { SEOMetadataEditor } from '@/lib/components/SEOMetadataEditor';
+import { SECTION_OPTIONS, createDefaultSection, type SectionDefinition } from './sectionModel';
+import { PanelsTopLeft } from 'lucide-react';
 import { DraftPreview } from './DraftPreview';
 import { MediaManager } from './MediaManager';
 import { useEditorDraft } from './useEditorDraft';
@@ -12,14 +14,9 @@ import { generateSlug } from '@/lib/utils/data-transform';
 import type { Author, Page, SEOMetadata } from '@/lib/types';
 import type { EditorJSData } from '@/lib/editorjs/types';
 
-type PageStatus = 'draft' | 'published' | 'archived';
+const VisualEditor = React.lazy(() => import('./VisualEditor'));
 
-type SectionDefinition = {
-  id?: string;
-  type: SectionType;
-  content: Record<string, any>;
-  orderIndex: number;
-};
+type PageStatus = 'draft' | 'published' | 'archived';
 
 interface PageEditorProps {
   editorUserId?: string;
@@ -99,107 +96,6 @@ const TEMPLATE_OPTIONS: { value: PageTemplate; label: string; description: strin
   { value: 'blog', label: 'Blog', description: 'Blog index layout with optional hero content.' }
 ];
 
-const SECTION_OPTIONS: { value: SectionType; label: string; description: string }[] = [
-  { value: 'hero', label: 'Hero + CTA', description: 'Headline, subheading, and primary CTA.' },
-  { value: 'info_blocks', label: 'Info blocks', description: 'Short highlights in a grid.' },
-  { value: 'feature_grid', label: 'Feature grid', description: 'Detailed features with badges.' },
-  { value: 'rich_text', label: 'Rich text', description: 'Long-form text block with sanitized HTML.' },
-  { value: 'image', label: 'Image', description: 'Single media image with optional caption and link.' },
-  { value: 'video', label: 'Video', description: 'Video embed (YouTube/Vimeo) or direct file URL.' },
-  { value: 'cta', label: 'CTA banner', description: 'Final call to action.' }
-];
-
-const createDefaultSection = (type: SectionType, orderIndex: number): SectionDefinition => {
-  switch (type) {
-    case 'hero':
-      return {
-        type,
-        orderIndex,
-        content: {
-          label: 'Hero',
-          heading: 'Design a hero section',
-          subheading: 'Add a short supporting message.',
-          primaryCtaLabel: 'Get started',
-          primaryCtaHref: '/',
-          secondaryCtaLabel: 'Learn more',
-          secondaryCtaHref: '/',
-          imageUrl: '',
-          imageAlt: ''
-        }
-      };
-    case 'info_blocks':
-      return {
-        type,
-        orderIndex,
-        content: {
-          heading: 'Info blocks',
-          items: [
-            { title: 'Highlight one', description: 'Add a short detail.' },
-            { title: 'Highlight two', description: 'Add a short detail.' },
-            { title: 'Highlight three', description: 'Add a short detail.' }
-          ]
-        }
-      };
-    case 'feature_grid':
-      return {
-        type,
-        orderIndex,
-        content: {
-          heading: 'Feature grid',
-          items: [
-            { title: 'Feature one', description: 'Explain the benefit.', badge: 'New' },
-            { title: 'Feature two', description: 'Explain the benefit.', badge: 'Core' }
-          ]
-        }
-      };
-    case 'rich_text':
-      return {
-        type,
-        orderIndex,
-        content: {
-          heading: 'Rich text section',
-          bodyHtml: '<p>Add long-form content here.</p>'
-        }
-      };
-    case 'image':
-      return {
-        type,
-        orderIndex,
-        content: {
-          heading: 'Image section',
-          imageUrl: '',
-          imageAlt: '',
-          caption: '',
-          linkHref: ''
-        }
-      };
-    case 'video':
-      return {
-        type,
-        orderIndex,
-        content: {
-          heading: 'Video section',
-          sourceType: 'embed',
-          sourceUrl: '',
-          posterUrl: '',
-          caption: ''
-        }
-      };
-    case 'cta':
-    default:
-      return {
-        type: 'cta',
-        orderIndex,
-        content: {
-          heading: 'Ready to continue?',
-          body: 'Add a CTA that closes the page.',
-          ctaLabel: 'Contact us',
-          ctaHref: '/contact'
-        }
-      };
-  }
-};
-
 function SectionMediaField({ field, label, content, onChange }: {
   field: 'imageUrl' | 'posterUrl' | 'sourceUrl';
   label: string;
@@ -246,6 +142,386 @@ function SectionMediaField({ field, label, content, onChange }: {
           }}
         />
       )}
+    </>
+  );
+}
+
+function renderSectionFields(section: SectionDefinition, index: number, updateSection: (index: number, content: SectionDefinition['content']) => void) {
+  return (
+    <>
+    {section.type === 'hero' && (
+      <div className="grid gap-4 md:grid-cols-2">
+        <div>
+          <label className="block text-xs font-semibold uppercase text-muted-foreground">Label</label>
+          <input
+            type="text"
+            className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
+            value={section.content.label || ''}
+            onChange={(e) => updateSection(index, { ...section.content, label: e.target.value })}
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold uppercase text-muted-foreground">Heading</label>
+          <input
+            type="text"
+            className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
+            value={section.content.heading || ''}
+            onChange={(e) => updateSection(index, { ...section.content, heading: e.target.value })}
+          />
+        </div>
+        <div className="md:col-span-2">
+          <label className="block text-xs font-semibold uppercase text-muted-foreground">Subheading</label>
+          <textarea
+            rows={3}
+            className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
+            value={section.content.subheading || ''}
+            onChange={(e) => updateSection(index, { ...section.content, subheading: e.target.value })}
+          />
+        </div>
+        <div>
+          <SectionMediaField field="imageUrl" label="Hero image URL" content={section.content}
+            onChange={(content) => updateSection(index, content)} />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold uppercase text-muted-foreground">Hero image alt</label>
+          <input
+            aria-label="Hero image alt" type="text"
+            className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
+            placeholder="Describe the image"
+            value={section.content.imageAlt || ''}
+            onChange={(e) => updateSection(index, { ...section.content, imageAlt: e.target.value })}
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold uppercase text-muted-foreground">Primary CTA</label>
+          <input
+            type="text"
+            className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
+            placeholder="Label"
+            value={section.content.primaryCtaLabel || ''}
+            onChange={(e) => updateSection(index, { ...section.content, primaryCtaLabel: e.target.value })}
+          />
+          <input
+            type="text"
+            className="mt-2 w-full rounded-md border border-input px-3 py-2 text-sm"
+            placeholder="URL"
+            value={section.content.primaryCtaHref || ''}
+            onChange={(e) => updateSection(index, { ...section.content, primaryCtaHref: e.target.value })}
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold uppercase text-muted-foreground">Secondary CTA</label>
+          <input
+            type="text"
+            className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
+            placeholder="Label"
+            value={section.content.secondaryCtaLabel || ''}
+            onChange={(e) => updateSection(index, { ...section.content, secondaryCtaLabel: e.target.value })}
+          />
+          <input
+            type="text"
+            className="mt-2 w-full rounded-md border border-input px-3 py-2 text-sm"
+            placeholder="URL"
+            value={section.content.secondaryCtaHref || ''}
+            onChange={(e) => updateSection(index, { ...section.content, secondaryCtaHref: e.target.value })}
+          />
+        </div>
+      </div>
+    )}
+
+    {section.type === 'info_blocks' && (
+      <div className="space-y-4">
+        <div>
+          <label className="block text-xs font-semibold uppercase text-muted-foreground">Heading</label>
+          <input
+            type="text"
+            className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
+            value={section.content.heading || ''}
+            onChange={(e) => updateSection(index, { ...section.content, heading: e.target.value })}
+          />
+        </div>
+        <div className="space-y-3">
+          {(section.content.items || []).map((item: any, itemIndex: number) => (
+            <div key={itemIndex} className="rounded-lg border border-border/60 p-3">
+              <input
+                type="text"
+                className="w-full rounded-md border border-input px-3 py-2 text-sm"
+                placeholder="Title"
+                value={item.title || ''}
+                onChange={(e) => {
+                  const items = [...(section.content.items || [])];
+                  items[itemIndex] = { ...items[itemIndex], title: e.target.value };
+                  updateSection(index, { ...section.content, items });
+                }}
+              />
+              <textarea
+                rows={2}
+                className="mt-2 w-full rounded-md border border-input px-3 py-2 text-sm"
+                placeholder="Description"
+                value={item.description || ''}
+                onChange={(e) => {
+                  const items = [...(section.content.items || [])];
+                  items[itemIndex] = { ...items[itemIndex], description: e.target.value };
+                  updateSection(index, { ...section.content, items });
+                }}
+              />
+              <button
+                type="button"
+                className="mt-2 text-xs text-destructive"
+                onClick={() => {
+                  const items = [...(section.content.items || [])].filter((_: any, idx: number) => idx !== itemIndex);
+                  updateSection(index, { ...section.content, items });
+                }}
+              >
+                Remove item
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={() => {
+              const items = [...(section.content.items || [])];
+              items.push({ title: '', description: '' });
+              updateSection(index, { ...section.content, items });
+            }}
+          >
+            Add block
+          </button>
+        </div>
+      </div>
+    )}
+
+    {section.type === 'feature_grid' && (
+      <div className="space-y-4">
+        <div>
+          <label className="block text-xs font-semibold uppercase text-muted-foreground">Heading</label>
+          <input
+            type="text"
+            className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
+            value={section.content.heading || ''}
+            onChange={(e) => updateSection(index, { ...section.content, heading: e.target.value })}
+          />
+        </div>
+        <div className="space-y-3">
+          {(section.content.items || []).map((item: any, itemIndex: number) => (
+            <div key={itemIndex} className="rounded-lg border border-border/60 p-3">
+              <input
+                type="text"
+                className="w-full rounded-md border border-input px-3 py-2 text-sm"
+                placeholder="Title"
+                value={item.title || ''}
+                onChange={(e) => {
+                  const items = [...(section.content.items || [])];
+                  items[itemIndex] = { ...items[itemIndex], title: e.target.value };
+                  updateSection(index, { ...section.content, items });
+                }}
+              />
+              <textarea
+                rows={2}
+                className="mt-2 w-full rounded-md border border-input px-3 py-2 text-sm"
+                placeholder="Description"
+                value={item.description || ''}
+                onChange={(e) => {
+                  const items = [...(section.content.items || [])];
+                  items[itemIndex] = { ...items[itemIndex], description: e.target.value };
+                  updateSection(index, { ...section.content, items });
+                }}
+              />
+              <input
+                type="text"
+                className="mt-2 w-full rounded-md border border-input px-3 py-2 text-sm"
+                placeholder="Badge"
+                value={item.badge || ''}
+                onChange={(e) => {
+                  const items = [...(section.content.items || [])];
+                  items[itemIndex] = { ...items[itemIndex], badge: e.target.value };
+                  updateSection(index, { ...section.content, items });
+                }}
+              />
+              <button
+                type="button"
+                className="mt-2 text-xs text-destructive"
+                onClick={() => {
+                  const items = [...(section.content.items || [])].filter((_: any, idx: number) => idx !== itemIndex);
+                  updateSection(index, { ...section.content, items });
+                }}
+              >
+                Remove item
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={() => {
+              const items = [...(section.content.items || [])];
+              items.push({ title: '', description: '', badge: '' });
+              updateSection(index, { ...section.content, items });
+            }}
+          >
+            Add feature
+          </button>
+        </div>
+      </div>
+    )}
+
+    {section.type === 'cta' && (
+      <div className="space-y-4">
+        <div>
+          <label className="block text-xs font-semibold uppercase text-muted-foreground">Heading</label>
+          <input
+            type="text"
+            className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
+            value={section.content.heading || ''}
+            onChange={(e) => updateSection(index, { ...section.content, heading: e.target.value })}
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold uppercase text-muted-foreground">Body</label>
+          <textarea
+            rows={3}
+            className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
+            value={section.content.body || ''}
+            onChange={(e) => updateSection(index, { ...section.content, body: e.target.value })}
+          />
+        </div>
+        <div className="grid gap-2 md:grid-cols-2">
+          <input
+            type="text"
+            className="rounded-md border border-input px-3 py-2 text-sm"
+            placeholder="CTA label"
+            value={section.content.ctaLabel || ''}
+            onChange={(e) => updateSection(index, { ...section.content, ctaLabel: e.target.value })}
+          />
+          <input
+            type="text"
+            className="rounded-md border border-input px-3 py-2 text-sm"
+            placeholder="CTA URL"
+            value={section.content.ctaHref || ''}
+            onChange={(e) => updateSection(index, { ...section.content, ctaHref: e.target.value })}
+          />
+        </div>
+      </div>
+    )}
+
+    {section.type === 'rich_text' && (
+      <div className="space-y-4">
+        <div>
+          <label className="block text-xs font-semibold uppercase text-muted-foreground">Heading</label>
+          <input
+            type="text"
+            className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
+            value={section.content.heading || ''}
+            onChange={(e) => updateSection(index, { ...section.content, heading: e.target.value })}
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold uppercase text-muted-foreground">Body (HTML)</label>
+          <textarea
+            rows={8}
+            className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm font-mono"
+            placeholder="<p>Add text content</p>"
+            value={section.content.bodyHtml || ''}
+            onChange={(e) => updateSection(index, { ...section.content, bodyHtml: e.target.value })}
+          />
+          <p className="mt-2 text-xs text-muted-foreground">
+            Safe HTML only. Scripts and unsafe embeds are stripped at render time.
+          </p>
+        </div>
+      </div>
+    )}
+
+    {section.type === 'image' && (
+      <div className="space-y-4">
+        <div>
+          <label className="block text-xs font-semibold uppercase text-muted-foreground">Heading</label>
+          <input
+            type="text"
+            className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
+            value={section.content.heading || ''}
+            onChange={(e) => updateSection(index, { ...section.content, heading: e.target.value })}
+          />
+        </div>
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="md:col-span-2">
+            <SectionMediaField field="imageUrl" label="Image URL" content={section.content}
+              onChange={(content) => updateSection(index, content)} />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold uppercase text-muted-foreground">Alt text</label>
+            <input
+              aria-label="Alt text" type="text"
+              className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
+              value={section.content.imageAlt || ''}
+              onChange={(e) => updateSection(index, { ...section.content, imageAlt: e.target.value })}
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold uppercase text-muted-foreground">Link URL (optional)</label>
+            <input
+              type="text"
+              className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
+              value={section.content.linkHref || ''}
+              onChange={(e) => updateSection(index, { ...section.content, linkHref: e.target.value })}
+            />
+          </div>
+        </div>
+        <div>
+          <label className="block text-xs font-semibold uppercase text-muted-foreground">Caption</label>
+          <textarea
+            rows={2}
+            className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
+            value={section.content.caption || ''}
+            onChange={(e) => updateSection(index, { ...section.content, caption: e.target.value })}
+          />
+        </div>
+      </div>
+    )}
+
+    {section.type === 'video' && (
+      <div className="space-y-4">
+        <div>
+          <label className="block text-xs font-semibold uppercase text-muted-foreground">Heading</label>
+          <input
+            type="text"
+            className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
+            value={section.content.heading || ''}
+            onChange={(e) => updateSection(index, { ...section.content, heading: e.target.value })}
+          />
+        </div>
+        <div className="grid gap-3 md:grid-cols-2">
+          <div>
+            <label className="block text-xs font-semibold uppercase text-muted-foreground">Source type</label>
+            <select
+              className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
+              value={section.content.sourceType || 'embed'}
+              onChange={(e) => updateSection(index, { ...section.content, sourceType: e.target.value })}
+            >
+              <option value="embed">Embed (YouTube/Vimeo)</option>
+              <option value="file">Video file URL</option>
+            </select>
+          </div>
+          <div>
+            <SectionMediaField field="posterUrl" label="Poster URL (optional)" content={section.content}
+              onChange={(content) => updateSection(index, content)} />
+          </div>
+          <div className="md:col-span-2">
+            <SectionMediaField field="sourceUrl" label="Source URL" content={section.content}
+              onChange={(content) => updateSection(index, content)} />
+          </div>
+        </div>
+        <div>
+          <label className="block text-xs font-semibold uppercase text-muted-foreground">Caption</label>
+          <textarea
+            rows={2}
+            className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
+            value={section.content.caption || ''}
+            onChange={(e) => updateSection(index, { ...section.content, caption: e.target.value })}
+          />
+        </div>
+      </div>
+    )}
     </>
   );
 }
@@ -321,6 +597,7 @@ const PageEditorInner: React.FC<PageEditorProps> = ({
   const [versionsLoading, setVersionsLoading] = useState(false);
   const [restoringVersionId, setRestoringVersionId] = useState<string | null>(null);
   const [removed, setRemoved] = useState<{ section: SectionDefinition; index: number } | null>(null);
+  const [visual, setVisual] = useState(false);
   const [sectionType, setSectionType] = useState<SectionType>('hero');
   const localeOptions = useMemo(() => {
     const normalized = Array.isArray(supportedLocales)
@@ -512,7 +789,7 @@ const PageEditorInner: React.FC<PageEditorProps> = ({
 
       if (!response.ok) {
         const errorPayload = await response.json().catch(() => null);
-        throw new Error(errorPayload?.message || 'Failed to save page');
+        throw new Error(errorPayload?.error || errorPayload?.message || 'Failed to save page');
       }
 
       const saved = await response.json();
@@ -552,8 +829,45 @@ const PageEditorInner: React.FC<PageEditorProps> = ({
   if (draft.prompt) return draft.prompt;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]" inert={saving || Boolean(restoringVersionId)}>
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]" inert={visual || saving || Boolean(restoringVersionId)}>
       <div className="space-y-6">
+        {formData.template === 'default' ? (
+          <div className="card flex flex-wrap items-center justify-between gap-3 p-4">
+            <div className="flex-1 min-w-48">
+              <h2 className="font-semibold">Classic page</h2>
+              <p className="text-sm text-muted-foreground">
+                Switch to a landing page to arrange sections visually. Your blocks stay saved and reappear with the Default template.
+              </p>
+            </div>
+            <button type="button" className="btn btn-outline gap-2" onClick={() => {
+              updateField('template', 'landing');
+              setVisual(true);
+            }}>
+              <PanelsTopLeft size={17} /> Use sections
+            </button>
+          </div>
+        ) : (
+          <div className="card flex flex-wrap items-center justify-between gap-3 p-4">
+            <div>
+              <h2 className="font-semibold">Page layout</h2>
+              <p className="text-sm text-muted-foreground">Edit text, arrange sections and see each screen size.</p>
+            </div>
+            <button type="button" className="btn btn-primary gap-2" onClick={() => setVisual(true)}>
+              <PanelsTopLeft size={17} /> Visual editor
+            </button>
+          </div>
+        )}
+        {visual && (
+          <React.Suspense fallback={<p role="status">Opening editor…</p>}>
+            <VisualEditor
+              payload={{ ...formData, id: mode === 'edit' ? page?.id : undefined, contentHtml }}
+              sections={formData.sections} renderFields={renderSectionFields}
+              onChange={(sections) => { updateField('sections', sections); setRemoved(null); }}
+              dirty={draft.dirty} savedAt={base} saving={saving} error={error}
+              onSave={handleSave} onClose={() => setVisual(false)}
+            />
+          </React.Suspense>
+        )}
         {error && (
           <div className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
             {error}
@@ -815,379 +1129,7 @@ const PageEditorInner: React.FC<PageEditorProps> = ({
                     </div>
                   </div>
 
-                  {section.type === 'hero' && (
-                    <div className="grid gap-4 md:grid-cols-2">
-                      <div>
-                        <label className="block text-xs font-semibold uppercase text-muted-foreground">Label</label>
-                        <input
-                          type="text"
-                          className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
-                          value={section.content.label || ''}
-                          onChange={(e) => updateSection(index, { ...section.content, label: e.target.value })}
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold uppercase text-muted-foreground">Heading</label>
-                        <input
-                          type="text"
-                          className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
-                          value={section.content.heading || ''}
-                          onChange={(e) => updateSection(index, { ...section.content, heading: e.target.value })}
-                        />
-                      </div>
-                      <div className="md:col-span-2">
-                        <label className="block text-xs font-semibold uppercase text-muted-foreground">Subheading</label>
-                        <textarea
-                          rows={3}
-                          className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
-                          value={section.content.subheading || ''}
-                          onChange={(e) => updateSection(index, { ...section.content, subheading: e.target.value })}
-                        />
-                      </div>
-                      <div>
-                        <SectionMediaField field="imageUrl" label="Hero image URL" content={section.content}
-                          onChange={(content) => updateSection(index, content)} />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold uppercase text-muted-foreground">Hero image alt</label>
-                        <input
-                          aria-label="Hero image alt" type="text"
-                          className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
-                          placeholder="Describe the image"
-                          value={section.content.imageAlt || ''}
-                          onChange={(e) => updateSection(index, { ...section.content, imageAlt: e.target.value })}
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold uppercase text-muted-foreground">Primary CTA</label>
-                        <input
-                          type="text"
-                          className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
-                          placeholder="Label"
-                          value={section.content.primaryCtaLabel || ''}
-                          onChange={(e) => updateSection(index, { ...section.content, primaryCtaLabel: e.target.value })}
-                        />
-                        <input
-                          type="text"
-                          className="mt-2 w-full rounded-md border border-input px-3 py-2 text-sm"
-                          placeholder="URL"
-                          value={section.content.primaryCtaHref || ''}
-                          onChange={(e) => updateSection(index, { ...section.content, primaryCtaHref: e.target.value })}
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold uppercase text-muted-foreground">Secondary CTA</label>
-                        <input
-                          type="text"
-                          className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
-                          placeholder="Label"
-                          value={section.content.secondaryCtaLabel || ''}
-                          onChange={(e) => updateSection(index, { ...section.content, secondaryCtaLabel: e.target.value })}
-                        />
-                        <input
-                          type="text"
-                          className="mt-2 w-full rounded-md border border-input px-3 py-2 text-sm"
-                          placeholder="URL"
-                          value={section.content.secondaryCtaHref || ''}
-                          onChange={(e) => updateSection(index, { ...section.content, secondaryCtaHref: e.target.value })}
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {section.type === 'info_blocks' && (
-                    <div className="space-y-4">
-                      <div>
-                        <label className="block text-xs font-semibold uppercase text-muted-foreground">Heading</label>
-                        <input
-                          type="text"
-                          className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
-                          value={section.content.heading || ''}
-                          onChange={(e) => updateSection(index, { ...section.content, heading: e.target.value })}
-                        />
-                      </div>
-                      <div className="space-y-3">
-                        {(section.content.items || []).map((item: any, itemIndex: number) => (
-                          <div key={itemIndex} className="rounded-lg border border-border/60 p-3">
-                            <input
-                              type="text"
-                              className="w-full rounded-md border border-input px-3 py-2 text-sm"
-                              placeholder="Title"
-                              value={item.title || ''}
-                              onChange={(e) => {
-                                const items = [...(section.content.items || [])];
-                                items[itemIndex] = { ...items[itemIndex], title: e.target.value };
-                                updateSection(index, { ...section.content, items });
-                              }}
-                            />
-                            <textarea
-                              rows={2}
-                              className="mt-2 w-full rounded-md border border-input px-3 py-2 text-sm"
-                              placeholder="Description"
-                              value={item.description || ''}
-                              onChange={(e) => {
-                                const items = [...(section.content.items || [])];
-                                items[itemIndex] = { ...items[itemIndex], description: e.target.value };
-                                updateSection(index, { ...section.content, items });
-                              }}
-                            />
-                            <button
-                              type="button"
-                              className="mt-2 text-xs text-destructive"
-                              onClick={() => {
-                                const items = [...(section.content.items || [])].filter((_: any, idx: number) => idx !== itemIndex);
-                                updateSection(index, { ...section.content, items });
-                              }}
-                            >
-                              Remove item
-                            </button>
-                          </div>
-                        ))}
-                        <button
-                          type="button"
-                          className="btn btn-outline btn-sm"
-                          onClick={() => {
-                            const items = [...(section.content.items || [])];
-                            items.push({ title: '', description: '' });
-                            updateSection(index, { ...section.content, items });
-                          }}
-                        >
-                          Add block
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {section.type === 'feature_grid' && (
-                    <div className="space-y-4">
-                      <div>
-                        <label className="block text-xs font-semibold uppercase text-muted-foreground">Heading</label>
-                        <input
-                          type="text"
-                          className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
-                          value={section.content.heading || ''}
-                          onChange={(e) => updateSection(index, { ...section.content, heading: e.target.value })}
-                        />
-                      </div>
-                      <div className="space-y-3">
-                        {(section.content.items || []).map((item: any, itemIndex: number) => (
-                          <div key={itemIndex} className="rounded-lg border border-border/60 p-3">
-                            <input
-                              type="text"
-                              className="w-full rounded-md border border-input px-3 py-2 text-sm"
-                              placeholder="Title"
-                              value={item.title || ''}
-                              onChange={(e) => {
-                                const items = [...(section.content.items || [])];
-                                items[itemIndex] = { ...items[itemIndex], title: e.target.value };
-                                updateSection(index, { ...section.content, items });
-                              }}
-                            />
-                            <textarea
-                              rows={2}
-                              className="mt-2 w-full rounded-md border border-input px-3 py-2 text-sm"
-                              placeholder="Description"
-                              value={item.description || ''}
-                              onChange={(e) => {
-                                const items = [...(section.content.items || [])];
-                                items[itemIndex] = { ...items[itemIndex], description: e.target.value };
-                                updateSection(index, { ...section.content, items });
-                              }}
-                            />
-                            <input
-                              type="text"
-                              className="mt-2 w-full rounded-md border border-input px-3 py-2 text-sm"
-                              placeholder="Badge"
-                              value={item.badge || ''}
-                              onChange={(e) => {
-                                const items = [...(section.content.items || [])];
-                                items[itemIndex] = { ...items[itemIndex], badge: e.target.value };
-                                updateSection(index, { ...section.content, items });
-                              }}
-                            />
-                            <button
-                              type="button"
-                              className="mt-2 text-xs text-destructive"
-                              onClick={() => {
-                                const items = [...(section.content.items || [])].filter((_: any, idx: number) => idx !== itemIndex);
-                                updateSection(index, { ...section.content, items });
-                              }}
-                            >
-                              Remove item
-                            </button>
-                          </div>
-                        ))}
-                        <button
-                          type="button"
-                          className="btn btn-outline btn-sm"
-                          onClick={() => {
-                            const items = [...(section.content.items || [])];
-                            items.push({ title: '', description: '', badge: '' });
-                            updateSection(index, { ...section.content, items });
-                          }}
-                        >
-                          Add feature
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {section.type === 'cta' && (
-                    <div className="space-y-4">
-                      <div>
-                        <label className="block text-xs font-semibold uppercase text-muted-foreground">Heading</label>
-                        <input
-                          type="text"
-                          className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
-                          value={section.content.heading || ''}
-                          onChange={(e) => updateSection(index, { ...section.content, heading: e.target.value })}
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold uppercase text-muted-foreground">Body</label>
-                        <textarea
-                          rows={3}
-                          className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
-                          value={section.content.body || ''}
-                          onChange={(e) => updateSection(index, { ...section.content, body: e.target.value })}
-                        />
-                      </div>
-                      <div className="grid gap-2 md:grid-cols-2">
-                        <input
-                          type="text"
-                          className="rounded-md border border-input px-3 py-2 text-sm"
-                          placeholder="CTA label"
-                          value={section.content.ctaLabel || ''}
-                          onChange={(e) => updateSection(index, { ...section.content, ctaLabel: e.target.value })}
-                        />
-                        <input
-                          type="text"
-                          className="rounded-md border border-input px-3 py-2 text-sm"
-                          placeholder="CTA URL"
-                          value={section.content.ctaHref || ''}
-                          onChange={(e) => updateSection(index, { ...section.content, ctaHref: e.target.value })}
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {section.type === 'rich_text' && (
-                    <div className="space-y-4">
-                      <div>
-                        <label className="block text-xs font-semibold uppercase text-muted-foreground">Heading</label>
-                        <input
-                          type="text"
-                          className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
-                          value={section.content.heading || ''}
-                          onChange={(e) => updateSection(index, { ...section.content, heading: e.target.value })}
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold uppercase text-muted-foreground">Body (HTML)</label>
-                        <textarea
-                          rows={8}
-                          className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm font-mono"
-                          placeholder="<p>Add text content</p>"
-                          value={section.content.bodyHtml || ''}
-                          onChange={(e) => updateSection(index, { ...section.content, bodyHtml: e.target.value })}
-                        />
-                        <p className="mt-2 text-xs text-muted-foreground">
-                          Safe HTML only. Scripts and unsafe embeds are stripped at render time.
-                        </p>
-                      </div>
-                    </div>
-                  )}
-
-                  {section.type === 'image' && (
-                    <div className="space-y-4">
-                      <div>
-                        <label className="block text-xs font-semibold uppercase text-muted-foreground">Heading</label>
-                        <input
-                          type="text"
-                          className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
-                          value={section.content.heading || ''}
-                          onChange={(e) => updateSection(index, { ...section.content, heading: e.target.value })}
-                        />
-                      </div>
-                      <div className="grid gap-3 md:grid-cols-2">
-                        <div className="md:col-span-2">
-                          <SectionMediaField field="imageUrl" label="Image URL" content={section.content}
-                            onChange={(content) => updateSection(index, content)} />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-semibold uppercase text-muted-foreground">Alt text</label>
-                          <input
-                            aria-label="Alt text" type="text"
-                            className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
-                            value={section.content.imageAlt || ''}
-                            onChange={(e) => updateSection(index, { ...section.content, imageAlt: e.target.value })}
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-semibold uppercase text-muted-foreground">Link URL (optional)</label>
-                          <input
-                            type="text"
-                            className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
-                            value={section.content.linkHref || ''}
-                            onChange={(e) => updateSection(index, { ...section.content, linkHref: e.target.value })}
-                          />
-                        </div>
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold uppercase text-muted-foreground">Caption</label>
-                        <textarea
-                          rows={2}
-                          className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
-                          value={section.content.caption || ''}
-                          onChange={(e) => updateSection(index, { ...section.content, caption: e.target.value })}
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {section.type === 'video' && (
-                    <div className="space-y-4">
-                      <div>
-                        <label className="block text-xs font-semibold uppercase text-muted-foreground">Heading</label>
-                        <input
-                          type="text"
-                          className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
-                          value={section.content.heading || ''}
-                          onChange={(e) => updateSection(index, { ...section.content, heading: e.target.value })}
-                        />
-                      </div>
-                      <div className="grid gap-3 md:grid-cols-2">
-                        <div>
-                          <label className="block text-xs font-semibold uppercase text-muted-foreground">Source type</label>
-                          <select
-                            className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
-                            value={section.content.sourceType || 'embed'}
-                            onChange={(e) => updateSection(index, { ...section.content, sourceType: e.target.value })}
-                          >
-                            <option value="embed">Embed (YouTube/Vimeo)</option>
-                            <option value="file">Video file URL</option>
-                          </select>
-                        </div>
-                        <div>
-                          <SectionMediaField field="posterUrl" label="Poster URL (optional)" content={section.content}
-                            onChange={(content) => updateSection(index, content)} />
-                        </div>
-                        <div className="md:col-span-2">
-                          <SectionMediaField field="sourceUrl" label="Source URL" content={section.content}
-                            onChange={(content) => updateSection(index, content)} />
-                        </div>
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold uppercase text-muted-foreground">Caption</label>
-                        <textarea
-                          rows={2}
-                          className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm"
-                          value={section.content.caption || ''}
-                          onChange={(e) => updateSection(index, { ...section.content, caption: e.target.value })}
-                        />
-                      </div>
-                    </div>
-                  )}
+                  {renderSectionFields(section, index, updateSection)}
                 </div>
               ))}
             </div>

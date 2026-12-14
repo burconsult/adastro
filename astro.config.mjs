@@ -45,6 +45,17 @@ export default defineConfig({
   },
   vite: {
     plugins: [tailwindcss()],
+    // Bundle the CommonJS sanitizer with its ESM parser. Some Node 22
+    // serverless runtimes disable synchronous require() of ESM.
+    // Bundle its require() calls too. Function tracing cannot discover
+    // dependencies loaded by the generated CommonJS wrapper.
+    ssr: {
+      noExternal: [
+        'sanitize-html', 'htmlparser2', 'entities', 'escape-string-regexp',
+        'is-plain-object', 'parse-srcset', 'launder', 'dayjs',
+        'postcss', 'nanoid', 'picocolors', 'source-map-js'
+      ]
+    },
     build: {
       // Keep script assets as file URLs (never inline as data: URIs),
       // so strict CSP script-src 'self' continues to work.

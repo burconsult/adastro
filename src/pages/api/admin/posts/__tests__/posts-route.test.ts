@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   requireAuthor: vi.fn(),
+  create: vi.fn(),
   findWithFilters: vi.fn()
 }));
 
@@ -11,11 +12,24 @@ vi.mock('@/lib/auth/auth-helpers', () => ({
 
 vi.mock('@/lib/database/repositories/post-repository', () => ({
   PostRepository: vi.fn().mockImplementation(() => ({
+    create: mocks.create,
     findWithFilters: mocks.findWithFilters
   }))
 }));
 
-import { GET } from '../../posts.ts';
+import { ValidationError } from '@/lib/database/connection';
+import { GET, POST } from '../../posts.ts';
+
+it('returns a readable validation error when a new post cannot be scheduled', async () => {
+  mocks.requireAuthor.mockResolvedValue({ id: 'user', role: 'author', authorId: 'author' });
+  mocks.create.mockRejectedValueOnce(new ValidationError('Choose a future date and time to schedule this post.'));
+  const request = new Request('https://example.org/api/admin/posts', {
+    method: 'POST', body: JSON.stringify({ title: 'Test', slug: 'test', content: 'Post', status: 'scheduled' })
+  });
+  const response = await POST({ request } as any);
+  expect(response.status).toBe(400);
+  expect(await response.json()).toMatchObject({ message: expect.stringContaining('future') });
+});
 
 describe('admin posts api (list)', () => {
   beforeEach(() => {

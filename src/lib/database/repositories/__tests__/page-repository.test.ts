@@ -37,6 +37,45 @@ describe('PageRepository atomic writes', () => {
     expect(result.sections?.[0]).toMatchObject({ ...section, pageId });
   });
 
+  it('round-trips section design through the save RPC and version restore', async () => {
+    const repo = new PageRepository(true);
+    vi.spyOn(repo, 'findById').mockResolvedValue(page);
+    const sections = [
+      {
+        ...section,
+        content: {
+          heading: 'New look', layout: 'centered', motion: 'still', focalPoint: 65,
+          design: { spacing: 'standard', typography: 'editorial', align: 'center', surface: 'plain' }
+        }
+      },
+      {
+        id: 'b20e8400-e29b-41d4-a716-446655440102', type: 'feature_grid', orderIndex: 1,
+        content: { columns: 2, treatment: 'numbered', items: [{ title: 'Welcome' }], design: { surface: 'ink' } }
+      }
+    ];
+    const rpc = vi.spyOn(supabaseAdmin, 'rpc').mockResolvedValue({
+      data: {
+        ...row,
+        sections: sections.map(({ id, type, content, orderIndex }) => ({
+          id, type, content, order_index: orderIndex, page_id: pageId, created_at: updatedAt, updated_at: updatedAt
+        }))
+      }, error: null
+    } as any);
+    const saved = await repo.updateWithSections(pageId, {}, sections);
+    expect(rpc).toHaveBeenCalledWith('save_page_with_sections', expect.objectContaining({ section_inputs: sections }));
+    expect(saved.sections).toMatchObject(sections);
+
+    const snapshot = JSON.parse(JSON.stringify({ ...page, sections: saved.sections }));
+    vi.spyOn(supabaseAdmin, 'from').mockReturnValue({
+      select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(),
+      maybeSingle: async () => ({ data: { page_id: pageId, snapshot }, error: null })
+    } as any);
+    const restored = await repo.restoreVersion(pageId, 'version');
+    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(rpc).toHaveBeenLastCalledWith('save_page_with_sections', expect.objectContaining({ section_inputs: sections }));
+    expect(restored.sections).toMatchObject(sections);
+  });
+
   it('preserves omitted metadata and sections, and allows an explicit clear', async () => {
     const repo = new PageRepository(true);
     vi.spyOn(repo, 'findById').mockResolvedValue(page);

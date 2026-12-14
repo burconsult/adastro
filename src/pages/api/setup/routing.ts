@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { isSupabaseAdminConfigured, supabaseAdmin } from '@/lib/supabase';
 import { resetAllSiteConfigCaches } from '@/lib/site-config';
 import { isMissingRelationError } from '@/lib/setup/runtime';
-import { DEFAULT_ARTICLE_ROUTING, normalizeArticleBasePath } from '@/lib/routing/articles';
+import { isValidArticleRoutingUpdate, normalizeArticleBasePath, normalizeArticlePermalinkStyle } from '@/lib/routing/articles';
 import { getCoreLocalePacks } from '@/lib/i18n/catalog';
 import { DEFAULT_LOCALE, ensureDefaultLocaleInList, normalizeLocaleCode, normalizeLocaleList } from '@/lib/i18n/locales';
 import { ensureLocalizedSystemPages } from '@/lib/services/system-pages';
@@ -43,38 +43,18 @@ export const POST: APIRoute = async ({ request }) => {
     });
   }
 
-  let payload: RoutingPayload = {};
-  try {
-    payload = await request.json() as RoutingPayload;
-  } catch {
-    payload = {};
-  }
-
-  const basePath = normalizeArticleBasePath(payload.articleBasePath || DEFAULT_ARTICLE_ROUTING.basePath);
-  const permalinkStyle = payload.articlePermalinkStyle === 'wordpress' ? 'wordpress' : 'segment';
-  const availableCoreLocales = Object.keys(getCoreLocalePacks());
-  const defaultLocale = normalizeLocaleCode(payload.defaultLocale, DEFAULT_LOCALE);
-  const activeLocales = ensureDefaultLocaleInList(
-    defaultLocale,
-    normalizeLocaleList(payload.activeLocales, defaultLocale)
-  ).filter((locale) => availableCoreLocales.includes(locale));
-
-  if (!availableCoreLocales.includes(defaultLocale)) {
-    return new Response(JSON.stringify({
-      error: `Locale "${defaultLocale}" does not have a bundled core language pack.`
-    }), {
+  const payload = await request.json().catch(() => null) as RoutingPayload | null;
+  if (!payload || !isValidArticleRoutingUpdate(payload)) {
+    return Response.json({ error: 'Invalid article path or permalink style.' }, {
       status: 400,
-      headers: {
-        'Content-Type': 'application/json',
-        'Cache-Control': 'no-store'
-      }
+      headers: { 'Cache-Control': 'no-store' }
     });
   }
 
-  const { error: probeError } = await (supabaseAdmin as any)
+  const { data: currentRows, error: probeError } = await (supabaseAdmin as any)
     .from('site_settings')
-    .select('*', { head: true, count: 'exact' })
-    .limit(1);
+    .select('key,value')
+    .in('key', ['content.defaultLocale', 'content.locales', 'content.articleBasePath', 'content.articlePermalinkStyle']);
 
   if (probeError) {
     const message = String(probeError.message || '');
@@ -92,35 +72,50 @@ export const POST: APIRoute = async ({ request }) => {
     });
   }
 
-  const { data: currentLocaleRows } = await (supabaseAdmin as any)
-    .from('site_settings')
-    .select('key,value')
-    .in('key', ['content.defaultLocale', 'content.locales']);
-
-  const localeRowsByKey = new Map(
-    (currentLocaleRows || []).map((row: { key?: string; value?: unknown }) => [row.key, row.value] as const)
+  const stored = new Map<string, unknown>(
+    (currentRows || []).map((row: { key: string; value: unknown }) => [row.key, row.value] as const)
   );
-  const previousDefaultLocale = normalizeLocaleCode(localeRowsByKey.get('content.defaultLocale'), DEFAULT_LOCALE);
+  const previousDefaultLocale = normalizeLocaleCode(stored.get('content.defaultLocale'), DEFAULT_LOCALE);
   const previousActiveLocales = ensureDefaultLocaleInList(
     previousDefaultLocale,
-    normalizeLocaleList(localeRowsByKey.get('content.locales'), previousDefaultLocale)
+    normalizeLocaleList(stored.get('content.locales'), previousDefaultLocale)
   );
+  const basePath = normalizeArticleBasePath(payload.articleBasePath ?? stored.get('content.articleBasePath'));
+  const permalinkStyle = normalizeArticlePermalinkStyle(payload.articlePermalinkStyle ?? stored.get('content.articlePermalinkStyle'));
+  const availableCoreLocales = Object.keys(getCoreLocalePacks());
+  const defaultLocale = normalizeLocaleCode(payload.defaultLocale, previousDefaultLocale);
+  const activeLocales = ensureDefaultLocaleInList(
+    defaultLocale,
+    normalizeLocaleList(payload.activeLocales ?? previousActiveLocales, defaultLocale)
+  ).filter((locale) => availableCoreLocales.includes(locale));
+
+  if (!availableCoreLocales.includes(defaultLocale)) {
+    return new Response(JSON.stringify({
+      error: `Locale "${defaultLocale}" does not have a bundled core language pack.`
+    }), {
+      status: 400,
+      headers: {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-store'
+      }
+    });
+  }
 
   const { error: upsertError } = await (supabaseAdmin as any)
     .from('site_settings')
     .upsert([
-      {
+      ...(payload.articleBasePath !== undefined || !stored.has('content.articleBasePath') ? [{
         key: 'content.articleBasePath',
         value: basePath,
         category: 'content',
         description: 'Base path used for article routes'
-      },
-      {
+      }] : []),
+      ...(payload.articlePermalinkStyle !== undefined || !stored.has('content.articlePermalinkStyle') ? [{
         key: 'content.articlePermalinkStyle',
         value: permalinkStyle,
         category: 'content',
         description: 'Permalink style for article URLs'
-      },
+      }] : []),
       {
         key: 'content.defaultLocale',
         value: defaultLocale,
@@ -149,6 +144,7 @@ export const POST: APIRoute = async ({ request }) => {
     });
   }
 
+  resetAllSiteConfigCaches();
   const newlyActivatedLocales = activeLocales.filter((locale) => !previousActiveLocales.includes(locale));
 
   for (const locale of newlyActivatedLocales) {
@@ -159,8 +155,6 @@ export const POST: APIRoute = async ({ request }) => {
       fallbackSourceLocale: DEFAULT_LOCALE
     });
   }
-
-  resetAllSiteConfigCaches();
 
   return new Response(JSON.stringify({
     ok: true,

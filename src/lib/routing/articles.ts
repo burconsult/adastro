@@ -1,3 +1,5 @@
+import type { NavLink } from '../site-config.js';
+
 export type ArticlePermalinkStyle = 'segment' | 'wordpress';
 
 export interface ArticleRoutingConfig {
@@ -22,7 +24,11 @@ const RESERVED_BASE_PATHS = new Set([
   'author',
   'profile',
   'contact',
-  'about'
+  'about',
+  'home',
+  'search',
+  '404',
+  '500'
 ]);
 
 const trimSlashes = (value: string) => value.replace(/^\/+|\/+$/g, '');
@@ -47,16 +53,25 @@ const normalizeDate = (value: Date | string | null | undefined): Date | null => 
   return Number.isNaN(date.getTime()) ? null : date;
 };
 
-export const normalizeArticleBasePath = (value: unknown): string => {
+export const parseArticleBasePath = (value: unknown): string | null => {
   const raw = typeof value === 'string' ? trimSlashes(value.trim().toLowerCase()) : '';
-  if (!raw) return DEFAULT_ARTICLE_ROUTING.basePath;
-  if (!SEGMENT_RE.test(raw)) return DEFAULT_ARTICLE_ROUTING.basePath;
-  if (RESERVED_BASE_PATHS.has(raw)) return DEFAULT_ARTICLE_ROUTING.basePath;
-  return raw;
+  return SEGMENT_RE.test(raw) && !RESERVED_BASE_PATHS.has(raw) ? raw : null;
 };
+
+export const normalizeArticleBasePath = (value: unknown): string =>
+  parseArticleBasePath(value) ?? DEFAULT_ARTICLE_ROUTING.basePath;
 
 export const normalizeArticlePermalinkStyle = (value: unknown): ArticlePermalinkStyle =>
   value === 'wordpress' ? 'wordpress' : 'segment';
+
+export const isValidArticleRoutingUpdate = (payload: {
+  articleBasePath?: unknown;
+  articlePermalinkStyle?: unknown;
+}): boolean => (
+  Boolean(payload) && typeof payload === 'object' && !Array.isArray(payload)
+  && (payload.articleBasePath === undefined || parseArticleBasePath(payload.articleBasePath) !== null)
+  && (payload.articlePermalinkStyle === undefined || payload.articlePermalinkStyle === 'segment' || payload.articlePermalinkStyle === 'wordpress')
+);
 
 export const normalizeArticleRoutingConfig = (config: Partial<ArticleRoutingConfig> | null | undefined): ArticleRoutingConfig => ({
   basePath: normalizeArticleBasePath(config?.basePath),
@@ -67,6 +82,21 @@ export const normalizeArticleRoutingConfig = (config: Partial<ArticleRoutingConf
 export const buildArticlesIndexPath = (config: Partial<ArticleRoutingConfig> | null | undefined): string => {
   const normalized = normalizeArticleRoutingConfig(config);
   return applyLocalePrefix(`/${normalized.basePath}`, normalized.localePrefix);
+};
+
+// The locale bootstrap stored a page link to "articles" even on sites where
+// the archive lives at /blog. A real page or a custom destination takes priority.
+export const resolveArticleNavigationHref = (
+  link: NavLink,
+  basePath: string,
+  publishedPageTitles: ReadonlyMap<string, string>,
+  localeOverride?: string | null
+): string => {
+  if (localeOverride) return applyArticleBasePathToHref(localeOverride, { basePath });
+  if (link.type === 'page' && link.pageSlug === 'articles' && !publishedPageTitles.has('articles')) {
+    return buildArticlesIndexPath({ basePath });
+  }
+  return applyArticleBasePathToHref(link.href, { basePath });
 };
 
 export const buildArticlesPagePath = (page: number, config: Partial<ArticleRoutingConfig> | null | undefined): string => {
@@ -124,19 +154,19 @@ export const applyArticleBasePathToHref = (
   config: Partial<ArticleRoutingConfig> | null | undefined
 ): string => {
   const normalized = normalizeArticleRoutingConfig(config);
-  const localePrefix = normalized.localePrefix ? `/${normalized.localePrefix}` : '';
-  const targetPrefix = `/${normalized.basePath}`;
-  const normalizedHref = localePrefix && href.startsWith(localePrefix)
-    ? href.slice(localePrefix.length) || '/'
-    : href;
-  if (normalizedHref === defaultArticlesPrefix || normalizedHref === `${defaultArticlesPrefix}/`) {
-    return `${localePrefix}${targetPrefix}`;
-  }
-  if (normalizedHref.startsWith(`${defaultArticlesPrefix}/`)) {
-    return `${localePrefix}${targetPrefix}${normalizedHref.slice(defaultArticlesPrefix.length)}`;
-  }
-  return href;
+  // Only replace a full internal path segment. Preserve an explicit locale,
+  // query, fragment and post suffix, including links in localized overrides.
+  const match = href.match(/^(\/[a-z]{2}(?:-[a-z]{2})?)?\/blog(?=\/|[?#]|$)/);
+  if (!match) return href;
+  const prefix = match[1] || (normalized.localePrefix ? `/${normalized.localePrefix}` : '');
+  const suffix = href.slice(match[0].length).replace(/^\/(?=[?#]|$)/, '');
+  return `${prefix}/${normalized.basePath}${suffix}`;
 };
+
+export const applyArticleBasePathToHtml = (html: string, config: Partial<ArticleRoutingConfig>): string =>
+  html.replace(/(\shref\s*=\s*)(["'])(\/[^"']*)\2/gi, (_match, prefix, quote, href) =>
+    `${prefix}${quote}${applyArticleBasePathToHref(href, config)}${quote}`
+  );
 
 const escapeRe = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -149,6 +179,12 @@ export const resolveLegacyBlogPath = (
   const wpMatch = pathname.match(/^\/(\d{4})\/(\d{2})\/(\d{2})\/([^/]+)\/?$/);
   if (normalized.permalinkStyle === 'wordpress' && wpMatch) {
     return `${defaultArticlesPrefix}/${wpMatch[4]}/`;
+  }
+
+  // Old menus and inline links sometimes used /articles for the archive.
+  // Leave the single segment to the page lookup, which can serve a real page.
+  if (normalized.basePath !== 'articles' && /^\/articles\/(?:page\/\d+|[^/]+)\/?$/.test(pathname)) {
+    return `${defaultArticlesPrefix}${pathname.slice('/articles'.length).replace(/\/?$/, '/')}`;
   }
 
   if (normalized.basePath === DEFAULT_ARTICLE_ROUTING.basePath) return null;

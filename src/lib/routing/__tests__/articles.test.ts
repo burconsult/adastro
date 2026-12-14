@@ -1,12 +1,15 @@
+import { localizeHref } from '../../i18n/locales';
 import { describe, expect, it } from 'vitest';
 import {
   applyArticleBasePathToHref,
+  applyArticleBasePathToHtml,
   buildArticlePostPath,
   buildArticlesIndexPath,
   buildArticlesPagePath,
   buildLocalizedPagePath,
   normalizeArticleBasePath,
   normalizeArticleRoutingConfig,
+  resolveArticleNavigationHref,
   resolveLegacyBlogPath
 } from '../articles';
 
@@ -28,6 +31,15 @@ describe('article routing helpers', () => {
     expect(buildLocalizedPagePath('blog', { basePath: 'articles', localePrefix: 'en' })).toBe('/en/articles');
     expect(buildLocalizedPagePath('articles', { basePath: 'articles', localePrefix: 'en' })).toBe('/en/articles');
     expect(buildLocalizedPagePath('about', { basePath: 'articles', localePrefix: 'en' })).toBe('/en/about');
+  });
+
+  it('routes the bootstrap archive link to the active archive without taking over real pages or custom URLs', () => {
+    const link = { type: 'page' as const, label: 'Artikler', pageSlug: 'articles', href: '/articles' };
+    expect(resolveArticleNavigationHref(link, 'blog', new Map())).toBe('/blog');
+    expect(resolveArticleNavigationHref(link, 'articles', new Map())).toBe('/articles');
+    expect(resolveArticleNavigationHref(link, 'journal', new Map())).toBe('/journal');
+    expect(resolveArticleNavigationHref(link, 'blog', new Map([['articles', 'Reading list']]))).toBe('/articles');
+    expect(resolveArticleNavigationHref({ type: 'custom', label: 'More', href: '/articles' }, 'blog', new Map())).toBe('/articles');
   });
 
   it('builds segment post path by default', () => {
@@ -61,6 +73,28 @@ describe('article routing helpers', () => {
     expect(applyArticleBasePathToHref('/blog', { basePath: 'posts' })).toBe('/posts');
     expect(applyArticleBasePathToHref('/blog/my-post', { basePath: 'posts' })).toBe('/posts/my-post');
     expect(applyArticleBasePathToHref('/contact', { basePath: 'posts' })).toBe('/contact');
+  });
+
+  it('keeps existing locale overrides and URL suffixes when rendering localized archive links', () => {
+    const config = { basePath: 'field-notes', localePrefix: 'nb' };
+    expect(applyArticleBasePathToHref('/blog?q=one?two#posts', config)).toBe('/nb/field-notes?q=one?two#posts');
+    expect(applyArticleBasePathToHref('/en-us/blog/#news', config)).toBe('/en-us/field-notes#news');
+    expect(localizeHref('/field-notes?q=one?two#posts', 'nb')).toBe('/nb/field-notes?q=one?two#posts');
+    const link = { type: 'page' as const, pageSlug: 'articles', href: '/articles', label: 'Archive' };
+    expect(resolveArticleNavigationHref(link, 'field-notes', new Map(), '/nb/blog?sort=recent')).toBe('/nb/field-notes?sort=recent');
+    expect(resolveArticleNavigationHref(link, 'field-notes', new Map(), '/news')).toBe('/news');
+    for (const href of ['/blogroll', 'https://example.com/blog', '//external.test/blog', '/nested/blog', '/news?key=/blog']) {
+      expect(applyArticleBasePathToHref(href, config)).toBe(href);
+    }
+    const body = '<a href="/blog#recent">News</a> <a href="https://example.org/blog">External</a>';
+    expect(applyArticleBasePathToHtml(body, config)).toBe('<a href="/nb/field-notes#recent">News</a> <a href="https://example.org/blog">External</a>');
+  });
+
+  it('keeps stale article links working without claiming the single page slug', () => {
+    expect(resolveLegacyBlogPath('/articles', { basePath: 'journal' })).toBeNull();
+    expect(resolveLegacyBlogPath('/articles/page/3', { basePath: 'journal' })).toBe('/blog/page/3/');
+    expect(resolveLegacyBlogPath('/articles/story/', { basePath: 'blog' })).toBe('/blog/story/');
+    expect(resolveLegacyBlogPath('/articles-special', { basePath: 'journal' })).toBeNull();
   });
 
   it('resolves custom base paths back to legacy /blog routes', () => {

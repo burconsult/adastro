@@ -2,7 +2,7 @@
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import ArchivePagination from "@/components/ArchivePagination.astro";
 import BlogPostGrid from "@/components/BlogPostGrid.astro";
-import { getCategoriesWithPosts, getLocalizedCategoryBySlug, getPostsByCategory } from "@/lib/database/index.js";
+import { getCategoriesWithPosts, getLocalizedCategoryBySlug, getPublishedPostPage } from "@/lib/database/index.js";
 import { getSiteContentPreferences, getSiteContentRouting, getSiteLocaleConfig } from "@/lib/site-config";
 import { buildArticlesIndexPath } from "@/lib/routing/articles";
 import { buildLocalizedPath, normalizeLocaleCode } from "@/lib/i18n/locales";

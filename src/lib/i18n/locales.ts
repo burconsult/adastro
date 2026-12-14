@@ -91,7 +91,8 @@ export const localizeHref = (
   if (!trimmed.startsWith('/')) return trimmed;
   if (trimmed.startsWith('//')) return trimmed;
 
-  const [path, query = ''] = trimmed.split('?');
+  const path = trimmed.split(/[?#]/, 1)[0];
+  const suffix = trimmed.slice(path.length);
   const skipPrefixes = options?.skipPrefixes ?? [];
   const normalizedPath = normalizePathname(path);
   const safeLocale = normalizeLocaleCode(locale, DEFAULT_LOCALE);
@@ -103,7 +104,7 @@ export const localizeHref = (
   }
 
   const localizedPath = buildLocalizedPath(normalizedPath, safeLocale);
-  return query.length > 0 ? `${localizedPath}?${query}` : localizedPath;
+  return localizedPath + suffix;
 };
 
 export const toHtmlLang = (locale: string): string => normalizeLocaleCode(locale, DEFAULT_LOCALE);

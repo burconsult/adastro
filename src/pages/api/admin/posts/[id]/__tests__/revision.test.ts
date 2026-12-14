@@ -134,7 +134,7 @@ describe('scheduled post revision access and recovery', () => {
 describe('scheduling and cancelling a published post revision', () => {
   it('schedules validated content with server-side actor details and no live status fields', async () => {
     const response = await call('PUT', {
-      ...schedule, payload: { ...payload, status: 'draft', actor_id: otherId, tagIds: [otherId, otherId] }
+      ...schedule, payload: { ...payload, status: 'draft', actor_id: otherId, tagIds: [otherId, otherId.toUpperCase()] }
     });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ revision: { id: revisionId, scheduledFor, error: null } });
