@@ -5,6 +5,7 @@ All notable changes to AdAstro are documented in this file.
 ## Unreleased
 
 ### Added
+- Light and dark mode and motion controls in both editor previews. Hero image focus can be reset to Auto, and the editor flags small media library images in cinematic layouts.
 - A visual section editor with live desktop, tablet and phone previews, inline heading edits, drag and keyboard reordering, undo, redo and design controls shared with MCP.
 - Cinematic, split and centered hero layouts with image focus and optional CSS motion. Orbit pauses when out of view, respects reduced motion and includes a reader control.
 - Private previews for unsaved pages and posts at desktop, tablet and phone widths.
@@ -13,6 +14,8 @@ All notable changes to AdAstro are documented in this file.
 - Scheduled updates for published posts. Editors can load, replace or cancel one pending update while readers see the current version.
 
 ### Changed
+- All ten themes now control display typography, hero accents, geometry and motion on the public site and in previews. Editorial increases the heading scale within the selected theme. Theme font packs load subsets by character range.
+- Updated the default space illustration with responsive AVIF sources and a WebP fallback. Bounded wide hero and article cover crops reduce stretching.
 - Redesigned article listings, article pages, feature grids and calls to action. The homepage keeps its original illustration and defaults to a cinematic hero.
 - Inline footer icons and the feature grid's heading weight avoid three extra font downloads on the Loan Box homepage.
 - Updated Astro, hosting adapters, React, Supabase, the MCP SDK and supporting packages. The Node.js 22 minimum is now 22.23.4.
@@ -24,6 +27,9 @@ All notable changes to AdAstro are documented in this file.
 - Admin pages use the role in Supabase app metadata. Authors must have a linked author profile to open the workspace.
 
 ### Fixed
+- Theme previews survive loading. Clearing a preview restores the previous reader mode. Following the system setting no longer saves a permanent light or dark choice.
+- Corrected low-contrast theme links and buttons. Removed forced motion on error pages.
+- Fixed a development-only fallback to the 404 page when loading the HTML sanitizer on localized routes.
 - Content settings resets and setup reruns preserve article routing. Upgrades skip optional content imports. Older articles links, localized menus and archive pagination follow the configured path.
 - The menu picker loads published page titles in batches and previews the configured archive URL. Dashboard counts use database totals. The demo seed preserves existing settings, including active languages.
 - Fixed localized category pages that failed while loading published posts.

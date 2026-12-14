@@ -25,7 +25,7 @@ const hasSections = page.template !== 'default' && (page.sections?.length ?? 0) 
   <section class="mx-auto max-w-3xl px-6 py-16 sm:px-8">
     {showTitle && (
       <header class="mb-8">
-        <h1 class="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+        <h1 class="text-3xl tracking-tight text-foreground sm:text-4xl">
           {page.title}
         </h1>
         {page.excerpt && (
@@ -33,6 +33,6 @@ const hasSections = page.template !== 'default' && (page.sections?.length ?? 0) 
         )}
       </header>
     )}
-    <div class="article-prose prose max-w-none prose-headings:font-semibold prose-a:text-primary" set:html={safeHtml} />
+    <div class="article-prose prose max-w-none" set:html={safeHtml} />
   </section>
 )}

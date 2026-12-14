@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { renderDraft, widths } from './DraftPreview';
+import { renderDraft, usePreviewFrame, widths, type PreviewDisplay } from './DraftPreview';
 
 type Props = {
+  display: PreviewDisplay;
   body: string;
   size: keyof typeof widths;
   active: number;
@@ -19,7 +20,7 @@ export function VisualCanvas(props: Props) {
   const { body, size, active, jump } = props;
   const latest = useRef(props);
   latest.current = props;
-  const frame = useRef<HTMLIFrameElement>(null);
+  const { frame, applyDisplay } = usePreviewFrame(props.display);
   const viewport = useRef<HTMLDivElement>(null);
   const scroll = useRef(0);
   const [scale, setScale] = useState(1);
@@ -40,7 +41,7 @@ export function VisualCanvas(props: Props) {
     const request = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const next = await renderDraft(body, request.signal);
+        const next = await renderDraft(body, request.signal, latest.current.display.dark);
         if (request.signal.aborted) return;
         scroll.current = frame.current?.contentWindow?.scrollY ?? 0;
         loadedBody.current = body;
@@ -85,6 +86,7 @@ export function VisualCanvas(props: Props) {
   function bind() {
     const doc = frame.current?.contentDocument;
     if (!doc?.body) return;
+    applyDisplay();
     doc.body.inert = false;
     // Keep every non-canvas interaction inert, including keyboard navigation.
     doc.querySelectorAll<HTMLElement>('a,button,input,select,textarea,video,iframe,[tabindex]').forEach(el => {
@@ -96,11 +98,10 @@ export function VisualCanvas(props: Props) {
       html { scroll-behavior: auto !important; }
       body > :not(main), main > :not(.page-band) { pointer-events: none; }
       .page-band { cursor: pointer; }
-      .page-band:hover, .page-band[data-highlighted] { outline: 3px solid #6387ff; outline-offset: -3px; }
+      .page-band:hover, .page-band[data-highlighted] { outline: var(--border-width-focus) solid hsl(var(--ring)); outline-offset: calc(-1 * var(--border-width-focus)); }
       .page-band [data-edit] { cursor: text; }
-      .page-band [data-edit]:hover, .page-band [contenteditable] { outline: 2px dashed #7599ff; outline-offset: 3px; }
+      .page-band [data-edit]:hover, .page-band [contenteditable] { outline: 2px dashed currentColor; outline-offset: 3px; }
       .orbit-control, .page-band iframe, .page-band video { pointer-events: none; }
-      .orbit-control { display: none; }
     `;
     doc.head.appendChild(style);
     doc.addEventListener('click', event => {

@@ -98,6 +98,14 @@
     "themes": "src/lib/themes",
     "themeRuntime": "src/lib/themes/runtime.ts",
     "themeManifest": "src/lib/themes/manifest.ts",
+    "themeSurfaces": [
+      "src/styles/global.css",
+      "src/styles/page-sections.css",
+      "src/styles/theme-font-packs",
+      "src/lib/themes/assets.ts",
+      "src/components/ThemeInitScript.astro",
+      "src/lib/components/ThemeManager.tsx"
+    ],
     "installedThemesRoot": "src/lib/themes/installed",
     "mcp": [
       "src/pages/mcp.ts",

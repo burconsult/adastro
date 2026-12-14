@@ -1,4 +1,5 @@
 ---
+import ArticleArrow from './ArticleArrow.astro';
 import type { PaginationInfo } from '@/lib/astro-helpers';
 import { getLocaleMessages, t } from '@/lib/i18n/runtime';
 
@@ -19,8 +20,8 @@ const pages = Array.from({ length: Math.min(5, totalPages) }, (_, index) => star
 {totalPages > 1 && (
   <nav class="mt-12 flex flex-wrap justify-center items-center gap-3">
     {prevPage && (
-      <a href={href(prevPage)} rel="prev" data-astro-prefetch="hover" class="btn btn-outline">
-        ← {t(messages, 'core.blog.pagination.prev', 'Previous')}
+      <a href={href(prevPage)} rel="prev" data-astro-prefetch="hover" class="btn btn-outline gap-2">
+        <ArticleArrow back /> {t(messages, 'core.blog.pagination.prev', 'Previous')}
       </a>
     )}
     <div class="flex items-center gap-1">
@@ -40,8 +41,8 @@ const pages = Array.from({ length: Math.min(5, totalPages) }, (_, index) => star
       ))}
     </div>
     {nextPage && (
-      <a href={href(nextPage)} rel="next" data-astro-prefetch="hover" class="btn btn-outline">
-        {t(messages, 'core.blog.pagination.next', 'Next')} →
+      <a href={href(nextPage)} rel="next" data-astro-prefetch="hover" class="btn btn-outline gap-2">
+        {t(messages, 'core.blog.pagination.next', 'Next')} <ArticleArrow />
       </a>
     )}
   </nav>

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
 import {
   applyThemeMode,
+  getDocumentThemeMode,
   getStoredThemeMode,
   resolveThemeMode,
   THEME_MODE_EVENT,
@@ -10,11 +11,6 @@ import {
 } from '@/lib/themes/runtime.ts';
 
 type ThemeMode = 'light' | 'dark';
-
-const resolveInitialMode = (): ThemeMode => {
-  if (typeof window === 'undefined') return 'light';
-  return resolveThemeMode(getStoredThemeMode());
-};
 
 interface ModeToggleProps {
   className?: string;
@@ -30,18 +26,13 @@ export const ModeToggle: React.FC<ModeToggleProps> = ({ className = '', label = 
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
-    const initial = resolveInitialMode();
-    setMode(initial);
-    applyThemeMode(initial);
+    setMode(resolveThemeMode(getDocumentThemeMode()));
     setHydrated(true);
 
     const media = window.matchMedia('(prefers-color-scheme: dark)');
-    const onChange = (event: MediaQueryListEvent) => {
-      const stored = localStorage.getItem(THEME_MODE_STORAGE_KEY) || localStorage.getItem(LEGACY_THEME_MODE_KEY);
-      if (stored !== 'light' && stored !== 'dark' && stored !== 'system') {
-        const next = event.matches ? 'dark' : 'light';
-        setMode(next);
-        applyThemeMode(next);
+    const onChange = () => {
+      if (getDocumentThemeMode() === 'system') {
+        applyThemeMode('system', { persist: false });
       }
     };
     const onThemeModeChange = (event: Event) => {
@@ -52,8 +43,11 @@ export const ModeToggle: React.FC<ModeToggleProps> = ({ className = '', label = 
       }
     };
     const onStorage = (event: StorageEvent) => {
-      if (event.key !== THEME_MODE_STORAGE_KEY && event.key !== LEGACY_THEME_MODE_KEY) return;
-      setMode(resolveThemeMode(getStoredThemeMode()));
+      if (event.key !== null && event.key !== THEME_MODE_STORAGE_KEY && event.key !== LEGACY_THEME_MODE_KEY) return;
+      const { themePreview, themeModeDefault } = document.documentElement.dataset;
+      if (themePreview === 'true') return;
+      const fallback = themeModeDefault === 'dark' || themeModeDefault === 'light' ? themeModeDefault : 'system';
+      applyThemeMode(getStoredThemeMode(fallback), { persist: false });
     };
 
     media.addEventListener('change', onChange);
@@ -68,7 +62,6 @@ export const ModeToggle: React.FC<ModeToggleProps> = ({ className = '', label = 
 
   const toggleTheme = () => {
     const next = mode === 'dark' ? 'light' : 'dark';
-    setMode(next);
     applyThemeMode(next);
   };
 

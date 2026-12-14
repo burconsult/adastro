@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { AdminLoadingState } from '@/lib/components/admin/ListingPrimitives';
-import { THEME_MODE_EVENT, THEME_MODE_STORAGE_KEY } from '@/lib/themes/runtime';
+import {
+  applyThemeMode, getDocumentThemeMode, getStoredThemeMode, THEME_MODE_EVENT,
+  THEME_PREVIEW_MODE_KEY, type ThemeMode
+} from '@/lib/themes/runtime';
 import {
   Dialog,
   DialogContent,
@@ -29,10 +32,7 @@ type ThemeSummary = {
   active: boolean;
 };
 
-type ThemeMode = 'light' | 'dark' | 'system';
-
 const PREVIEW_PRESET_KEY = 'theme-preview';
-const PREVIEW_MODE_KEY = 'theme-preview-mode';
 const PREVIEW_MODES: ThemeMode[] = ['light', 'dark', 'system'];
 
 const getFileLabel = (file: File | null) => file?.name || 'Choose a theme package (.zip)';
@@ -43,38 +43,26 @@ const summarizeFontStack = (stack?: string) => {
   return firstEntry?.trim().replace(/^['"]|['"]$/g, '') || 'System';
 };
 
-const resolveMode = (mode: ThemeMode) => {
-  if (mode === 'system') {
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  }
-  return mode;
-};
-
-const applyThemeToDocument = (themeId: string, mode: ThemeMode, preview = false) => {
-  if (typeof document === 'undefined') return;
+const applyThemeToDocument = (themeId: string, mode: ThemeMode, { preview = false, persist = false } = {}) => {
   const root = document.documentElement;
-  const resolvedMode = resolveMode(mode);
   root.dataset.theme = themeId;
-  root.dataset.themeMode = mode;
-  root.classList.toggle('dark', resolvedMode === 'dark');
-  root.style.colorScheme = resolvedMode;
   if (preview) {
     root.dataset.themePreview = 'true';
   } else {
     delete root.dataset.themePreview;
-    localStorage.setItem(THEME_MODE_STORAGE_KEY, mode);
-    window.dispatchEvent(new CustomEvent(THEME_MODE_EVENT, {
-      detail: {
-        mode,
-        resolvedMode
-      }
-    }));
+    if (persist) root.dataset.themeModeDefault = mode;
   }
-};
-
-const persistPreview = (themeId: string, mode: ThemeMode) => {
-  localStorage.setItem(PREVIEW_PRESET_KEY, themeId);
-  localStorage.setItem(PREVIEW_MODE_KEY, mode);
+  try {
+    if (!preview) {
+      localStorage.removeItem(PREVIEW_PRESET_KEY);
+      localStorage.removeItem(THEME_PREVIEW_MODE_KEY);
+    } else if (persist) {
+      localStorage.setItem(PREVIEW_PRESET_KEY, themeId);
+    }
+  } catch {
+    // In-page previews still work with storage disabled.
+  }
+  applyThemeMode(mode, { persist });
 };
 
 const chartSwatches = [
@@ -113,7 +101,7 @@ export const ThemeManager: React.FC = () => {
       const payload = await response.json();
       setThemes(Array.isArray(payload?.themes) ? payload.themes : []);
       setActiveThemeId(typeof payload?.activeTheme === 'string' ? payload.activeTheme : 'adastro');
-      setActiveMode((payload?.activeMode as ThemeMode) || 'system');
+      setActiveMode(PREVIEW_MODES.find(mode => mode === payload?.activeMode) ?? 'system');
     } catch (error) {
       const text = error instanceof Error ? error.message : 'Failed to load themes';
       setMessage({ type: 'error', text });
@@ -126,26 +114,40 @@ export const ThemeManager: React.FC = () => {
     loadThemes();
   }, [loadThemes]);
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const storedPreview = localStorage.getItem(PREVIEW_PRESET_KEY);
-    const storedMode = (localStorage.getItem(PREVIEW_MODE_KEY) as ThemeMode | null) || 'system';
-    if (!storedPreview) return;
+  const clearPreview = useCallback((activated?: { id: string; mode: ThemeMode }) => {
+    setPreviewThemeId(null);
+    // Dismissing a preview must not overwrite the reader's preference.
+    const mode = activated?.mode ?? getStoredThemeMode(activeMode);
+    applyThemeToDocument(activated?.id ?? activeThemeId, mode, { persist: Boolean(activated) });
+  }, [activeThemeId, activeMode]);
 
-    const theme = themes.find((item) => item.id === storedPreview);
-    if (!theme) {
-      localStorage.removeItem(PREVIEW_PRESET_KEY);
-      localStorage.removeItem(PREVIEW_MODE_KEY);
-      setPreviewThemeId(null);
-      setPreviewMode(activeMode);
-      applyThemeToDocument(activeThemeId, activeMode, false);
+  useEffect(() => {
+    const syncMode = () => setPreviewMode(getDocumentThemeMode());
+    syncMode();
+    window.addEventListener(THEME_MODE_EVENT, syncMode);
+    return () => window.removeEventListener(THEME_MODE_EVENT, syncMode);
+  }, []);
+
+  useEffect(() => {
+    // The initial empty list isn't evidence that a previewed theme was removed.
+    if (!themes.length) return;
+    let storedPreview: string | null;
+    let storedMode: string | null;
+    try {
+      storedPreview = localStorage.getItem(PREVIEW_PRESET_KEY);
+      storedMode = localStorage.getItem(THEME_PREVIEW_MODE_KEY);
+    } catch {
       return;
     }
-
+    if (!storedPreview) return;
+    if (!themes.some(theme => theme.id === storedPreview)) {
+      clearPreview();
+      return;
+    }
+    const mode = PREVIEW_MODES.find(value => value === storedMode) ?? activeMode;
     setPreviewThemeId(storedPreview);
-    setPreviewMode(storedMode);
-    applyThemeToDocument(storedPreview, storedMode, true);
-  }, [activeMode, activeThemeId, themes]);
+    applyThemeToDocument(storedPreview, mode, { preview: true });
+  }, [activeMode, clearPreview, themes]);
 
   const activeTheme = useMemo(
     () => themes.find((theme) => theme.id === activeThemeId) ?? null,
@@ -157,26 +159,10 @@ export const ThemeManager: React.FC = () => {
   );
   const isPreviewing = Boolean(previewTheme);
   const specimenTheme = previewTheme ?? activeTheme ?? themes[0] ?? null;
-  const specimenMode = isPreviewing ? previewMode : activeMode;
-
-  const clearPreview = useCallback((nextThemeId?: string, nextMode?: ThemeMode) => {
-    if (typeof window === 'undefined') return;
-    localStorage.removeItem(PREVIEW_PRESET_KEY);
-    localStorage.removeItem(PREVIEW_MODE_KEY);
-    setPreviewThemeId(null);
-    const resolvedTheme = nextThemeId || activeThemeId;
-    const resolvedMode = nextMode || activeMode;
-    setPreviewMode(resolvedMode);
-    applyThemeToDocument(resolvedTheme, resolvedMode, false);
-  }, [activeMode, activeThemeId]);
-
-  const startPreview = useCallback((themeId: string, mode: ThemeMode = activeMode) => {
-    if (typeof window === 'undefined') return;
-    persistPreview(themeId, mode);
+  const startPreview = useCallback((themeId: string, mode: ThemeMode) => {
     setPreviewThemeId(themeId);
-    setPreviewMode(mode);
-    applyThemeToDocument(themeId, mode, true);
-  }, [activeMode]);
+    applyThemeToDocument(themeId, mode, { preview: true, persist: true });
+  }, []);
 
   const handlePreviewModeChange = useCallback((mode: ThemeMode) => {
     const targetThemeId = previewThemeId || activeThemeId;
@@ -234,8 +220,7 @@ export const ThemeManager: React.FC = () => {
       }
       setActiveThemeId(themeId);
       setActiveMode(modeToPersist);
-      applyThemeToDocument(themeId, modeToPersist);
-      clearPreview(themeId, modeToPersist);
+      clearPreview({ id: themeId, mode: modeToPersist });
       await loadThemes();
       setMessage({ type: 'success', text: 'Theme activated.' });
     } catch (error) {
@@ -304,7 +289,7 @@ export const ThemeManager: React.FC = () => {
           <div className="rounded-md border border-info/30 bg-info/10 p-4 text-sm text-info">
             Previewing <strong>{previewTheme?.label || previewThemeId}</strong> in <strong>{previewMode}</strong> mode.
             <div className="mt-2 flex flex-wrap gap-2">
-              <button type="button" className="btn btn-outline" onClick={clearPreview}>
+              <button type="button" className="btn btn-outline" onClick={() => clearPreview()}>
                 Clear preview
               </button>
               {previewThemeId && (
@@ -431,7 +416,8 @@ export const ThemeManager: React.FC = () => {
                   <button
                     key={mode}
                     type="button"
-                    className={`btn ${specimenMode === mode ? 'btn-primary' : 'btn-outline'}`}
+                    className={`btn ${previewMode === mode ? 'btn-primary' : 'btn-outline'}`}
+                    aria-pressed={previewMode === mode}
                     onClick={() => handlePreviewModeChange(mode)}
                   >
                     {mode[0].toUpperCase()}{mode.slice(1)}
@@ -444,7 +430,7 @@ export const ThemeManager: React.FC = () => {
                   <div className="space-y-4">
                     <div className="space-y-2">
                       <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                        {specimenTheme?.label || 'Theme'} · {specimenMode}
+                        {specimenTheme?.label || 'Theme'} · {previewMode}
                       </p>
                       <h3 className="font-heading text-2xl text-foreground">
                         Semantic theme preview

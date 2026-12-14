@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ThemeManager from '../ThemeManager';
+import { applyThemeMode } from '@/lib/themes/runtime';
 
 vi.mock('framer-motion', () => ({
   motion: {
@@ -98,6 +99,38 @@ describe('ThemeManager', () => {
       ok: true,
       json: async () => themePayload
     }) as any;
+  });
+
+  it('restores a local preview after fetching the theme list and clears it without changing the saved mode', async () => {
+    localStorage.setItem('theme-mode', 'light');
+    localStorage.setItem('theme-preview', 'loan-box');
+    localStorage.setItem('theme-preview-mode', 'dark');
+    render(<ThemeManager />);
+    const clear = await screen.findByRole('button', { name: 'Clear preview' });
+    const root = document.documentElement;
+    expect(root.dataset.theme).toBe('loan-box');
+    expect(root).toHaveClass('dark');
+    expect(localStorage.getItem('theme-preview-mode')).toBe('dark');
+    act(() => applyThemeMode('system'));
+    expect(screen.getByRole('button', { name: 'System' })).toHaveAttribute('aria-pressed', 'true');
+    expect(localStorage.getItem('theme-preview-mode')).toBe('system');
+    fireEvent.click(clear);
+    expect(root.dataset.theme).toBe('loan-box');
+    expect(root.dataset.themePreview).toBeUndefined();
+    expect(root.dataset.themeMode).toBe('light');
+    expect(localStorage.getItem('theme-mode')).toBe('light');
+    expect(localStorage.getItem('theme-preview')).toBeNull();
+    expect(localStorage.getItem('theme-preview-mode')).toBeNull();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('discards an uninstalled preset only after resolving the active theme', async () => {
+    localStorage.setItem('theme-preview', 'removed-theme');
+    render(<ThemeManager />);
+    await screen.findByRole('heading', { name: 'Loan Box' });
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe('loan-box'));
+    expect(localStorage.getItem('theme-preview')).toBeNull();
+    expect(localStorage.getItem('theme-mode')).toBeNull();
   });
 
   it('renders the specimen and keeps preview changes local until activation', async () => {

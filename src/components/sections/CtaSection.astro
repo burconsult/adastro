@@ -56,7 +56,7 @@ const ctaHref = rawCtaHref
     isolation: isolate;
     overflow: hidden;
     border-radius: calc(var(--radius-lg) * 2);
-    border: 1px solid hsl(var(--primary) / .17);
+    border: var(--border-width-default) solid hsl(var(--primary) / .17);
     padding: clamp(2.25rem, 6cqi, 4.5rem) clamp(1.5rem, 6cqi, 4.5rem);
     background: radial-gradient(ellipse at bottom right, hsl(var(--primary) / .16), transparent 65%), hsl(var(--primary) / .055);
   }
@@ -75,9 +75,9 @@ const ctaHref = rawCtaHref
   h2 {
     margin: 0;
     color: inherit;
-    font-size: clamp(2rem, 4cqi, 3rem);
+    font-size: calc(clamp(2.15rem, 4.7cqi, 3.35rem) * var(--display-scale));
     line-height: 1.1;
-    letter-spacing: -.035em;
+    letter-spacing: var(--display-tracking);
     text-wrap: balance;
   }
   p { margin: 0; max-width: 32rem; line-height: 1.7; color: hsl(var(--muted-foreground)); text-wrap: pretty; }
@@ -100,7 +100,7 @@ const ctaHref = rawCtaHref
   a:not(:first-child) { margin-top: 1.75rem; }
   a svg { flex: none; }
   a:hover { text-decoration: underline; text-underline-offset: .25em; }
-  a:focus-visible { outline: 3px solid hsl(var(--foreground)); outline-offset: 4px; }
+  a:focus-visible { outline: var(--border-width-focus) solid hsl(var(--foreground)); outline-offset: 4px; }
   .embedded :is(.message, p), :global(.page-band[data-align=center]) :is(.message, p) { margin-inline: auto; }
   .embedded .orbits, :global(.page-band[data-align=center]) .orbits { opacity: .34; }
   @container (max-width: 52rem) {

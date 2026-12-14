@@ -125,12 +125,12 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({ src, type, label = 'Audio ver
     <div className="space-y-3">
       <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-[0.25em] text-muted-foreground">
         <span>{label}</span>
-        <span className="font-mono tracking-normal text-muted-foreground/80">
+        <span className="tabular-nums tracking-normal">
           {formatTime(currentTime)} / {formatTime(duration)}
         </span>
       </div>
 
-      <div className="rounded-[1.75rem] border border-border/70 bg-gradient-to-br from-background via-background to-muted/40 p-4 shadow-sm">
+      <div className="rounded-lg border border-border/70 bg-gradient-to-br from-background via-background to-muted/40 p-4 shadow-sm">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
           <div className="flex items-center gap-3">
             <button
@@ -173,7 +173,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({ src, type, label = 'Audio ver
               </div>
             </div>
 
-            <div className="relative h-2.5">
+            <div className="relative h-2.5 rounded-full focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background">
               <div className="h-2.5 rounded-full bg-muted" />
               <div className="absolute inset-y-0 left-0 rounded-full bg-primary" style={{ width: `${progress}%` }} />
               <input

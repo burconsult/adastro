@@ -16,15 +16,15 @@ const localizedLoginPath = buildLocalizedPath('/auth/login', locale);
   description={t(localeMessages, 'core.auth.unauthorized.description', 'You do not have access to this area of AdAstro.')}
 >
   <section class="mx-auto flex max-w-5xl flex-col items-center px-6 py-20 text-center sm:px-8 sm:py-24">
-    <span class="text-xs font-semibold uppercase tracking-[0.35em] text-primary">{t(localeMessages, 'core.auth.unauthorized.badge', 'Access denied')}</span>
-    <h1 class="mt-4 text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">
+    <span class="text-xs font-semibold uppercase tracking-[0.35em] text-link">{t(localeMessages, 'core.auth.unauthorized.badge', 'Access denied')}</span>
+    <h1 class="mt-4 text-4xl tracking-tight text-foreground sm:text-5xl">
       {t(localeMessages, 'core.auth.unauthorized.heading', 'This hatch is sealed')}
     </h1>
     <p class="mt-4 max-w-2xl text-base text-muted-foreground sm:text-lg">
       {t(localeMessages, 'core.auth.unauthorized.body', 'Looks like your account does not have clearance for this route. Sign in or head back to the public site.')}
     </p>
 
-    <ErrorMascot client:load accentClass="text-primary" forceMotion={true} />
+    <ErrorMascot />
 
     <div class="mt-6 flex flex-col gap-3 sm:flex-row">
       <a href={localizedLoginPath} class="btn">{t(localeMessages, 'core.auth.signIn', 'Sign in')}</a>

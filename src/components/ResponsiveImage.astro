@@ -33,6 +33,7 @@ const resolvedSizes = sizes || approximateSizes();
 ---
 
 <picture class={`responsive-picture ${className}`.trim()}>
+  <slot />
   {sources.map((source) => (
     <source type={`image/${source.format}`} srcset={source.srcset} sizes={resolvedSizes} />
   ))}
@@ -54,7 +55,6 @@ const resolvedSizes = sizes || approximateSizes();
   .responsive-image {
     display: block;
     max-width: 100%;
-    transition: opacity 0.3s ease;
   }
 
   .responsive-picture {
@@ -62,14 +62,15 @@ const resolvedSizes = sizes || approximateSizes();
     line-height: 0;
   }
 
-  .responsive-image[loading="lazy"] {
-    opacity: 0;
-    animation: fadeIn 0.3s ease forwards;
+  @media (prefers-reduced-motion: no-preference) {
+    .responsive-image[loading="lazy"] {
+      animation: fadeIn var(--motion-duration, 220ms) ease both;
+    }
   }
 
   @keyframes fadeIn {
-    to {
-      opacity: 1;
+    from {
+      opacity: 0;
     }
   }
 

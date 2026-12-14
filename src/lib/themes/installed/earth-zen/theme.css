@@ -26,7 +26,7 @@
   --input: 39 22% 66%;
   --ring: 161 21.7% 46.1%;
   --link: 164 28.5% 28%;
-  --link-hover: 75 36.8% 55.3%;
+  --link-hover: 75 46% 28%;
   --inverse: 164 13.3% 22.2%;
   --inverse-foreground: 154 36.8% 96.3%;
   --surface-1: 0 0% 100%;
@@ -61,6 +61,13 @@
   --sidebar-ring: 161 21.7% 46.1%;
   --font-body: 'Quicksand', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-heading: 'Cormorant Garamond', 'Georgia', 'Times New Roman', serif;
+  --heading-weight: 600;
+  --display-scale: 1.1;
+  --display-tracking: -.028em;
+  --motion-duration: 320ms;
+  --motion-lift: 1px;
+  --orbit-period: 16s;
+  --hero-accent: 81 55% 78%;
 }
 
 .dark[data-theme="earth-zen"] {

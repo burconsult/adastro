@@ -21,15 +21,15 @@ const articlesIndexPath = buildArticlesIndexPath({
   description={t(localeMessages, 'core.error.404.description', 'This page drifted into deep space. Let’s get you back to AdAstro.')}
 >
   <section class="mx-auto flex max-w-5xl flex-col items-center px-6 py-20 text-center sm:px-8 sm:py-24">
-    <span class="text-xs font-semibold uppercase tracking-[0.35em] text-primary">{t(localeMessages, 'core.error.404.badge', 'Lost signal')}</span>
-    <h1 class="mt-4 text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">
+    <span class="text-xs font-semibold uppercase tracking-[0.35em] text-link">{t(localeMessages, 'core.error.404.badge', 'Lost signal')}</span>
+    <h1 class="mt-4 text-4xl tracking-tight text-foreground sm:text-5xl">
       {t(localeMessages, 'core.error.404.heading', '404: Page not found')}
     </h1>
     <p class="mt-4 max-w-2xl text-base text-muted-foreground sm:text-lg">
       {t(localeMessages, 'core.error.404.body', 'This route wandered off like a tiny satellite. AdAstro could not lock onto the URL you requested.')}
     </p>
 
-    <ErrorMascot client:load accentClass="text-primary" forceMotion={true} />
+    <ErrorMascot />
 
     <div class="mt-6 flex flex-col gap-3 sm:flex-row">
       <a href={buildLocalizedPath('/', currentLocale)} class="btn">{t(localeMessages, 'core.error.returnHome', 'Return home')}</a>

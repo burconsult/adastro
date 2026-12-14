@@ -2,7 +2,8 @@ import * as z from 'zod/v4';
 import { requireAuthor } from '@/lib/auth/auth-helpers';
 import { canUserAccessAdminPath } from '@/lib/auth/access-policy';
 import { PostRepository } from '@/lib/database/repositories/post-repository';
-import { getSiteLocaleConfig } from '@/lib/site-config';
+import { getSiteLocaleConfig, type SiteTheme } from '@/lib/site-config';
+import { getThemeModuleById } from '@/lib/themes/registry';
 import { pageBodyPatch } from '@/lib/pages/write';
 import { normalizePageSections, PageInputError, resolvePageTemplate } from '@/lib/pages/sections';
 import { localizeBlogPost } from '@/lib/i18n/content-localizations';
@@ -33,6 +34,13 @@ export async function readPreview(request: Request) {
   if (!canUserAccessAdminPath(user, '/admin/' + kind + 's')) return fail(403, 'Forbidden.');
   const { locale, slug, id, title } = payload;
   if (!(await getSiteLocaleConfig()).locales.includes(locale)) return fail(400, 'Select an enabled language.');
+  // The sandbox can't run the site's theme script. Resolve only installed
+  // presets here, and keep preview-only choices out of the saved draft.
+  const theme: Partial<SiteTheme> = {};
+  const preset = request.headers.get('X-AdAstro-Preview-Theme');
+  const mode = request.headers.get('X-AdAstro-Preview-Mode');
+  if (preset && getThemeModuleById(preset)) theme.preset = preset;
+  if (mode === 'light' || mode === 'dark') theme.mode = mode;
   try {
     if (kind === 'post') {
       const existing = id ? await new PostRepository(true).findById(id) : undefined;
@@ -43,7 +51,7 @@ export async function readPreview(request: Request) {
       const parsed = postDraftSchema.safeParse(payload);
       if (!parsed.success) return fail(400, 'Check the selected author, categories and media.');
       const post = await hydratePostDraft(parsed.data, existing ?? undefined);
-      return { kind, post: await localizeBlogPost(post, locale), locale } as const;
+      return { kind, theme, post: await localizeBlogPost(post, locale), locale } as const;
     }
     const sections = normalizePageSections(payload.sections);
     const template = resolvePageTemplate(payload.template, sections);
@@ -58,7 +66,7 @@ export async function readPreview(request: Request) {
         content: item.content || {}, createdAt: now, updatedAt: now
       }))
     };
-    return { kind, page, locale } as const;
+    return { kind, theme, page, locale } as const;
   } catch (error) {
     if (error instanceof PageInputError) return fail(400, error.message);
     return fail(422, 'Could not render this draft. Check the content and linked media.');

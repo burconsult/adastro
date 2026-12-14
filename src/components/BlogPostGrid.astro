@@ -1,4 +1,5 @@
 ---
+import ArticleArrow from './ArticleArrow.astro';
 import BlogPostCard from './BlogPostCard.astro';
 import type { BlogPost } from '@/lib/types/index.js';
 import { buildLocalizedPath, normalizeLocaleCode } from '@/lib/i18n/locales';
@@ -51,12 +52,12 @@ const remaining = featured ? posts.slice(3) : posts;
 {posts.length === 0 && (
   <div class="flex items-center justify-center min-h-[400px] rounded-xl border-2 border-dashed border-border">
     <div class="text-center max-w-md px-6">
-      <h3 class="text-2xl font-semibold mb-2">{t(localeMessages, 'core.blog.noPosts.title', 'No posts found')}</h3>
+      <h3 class="text-2xl mb-2">{t(localeMessages, 'core.blog.noPosts.title', 'No posts found')}</h3>
       <p class="text-muted-foreground mb-4">
         {t(localeMessages, 'core.blog.noPosts.body', 'There are no posts to display at the moment.')}
       </p>
-      <a href={buildLocalizedPath('/', locale)} class="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring h-9 px-4 py-2 bg-primary text-primary-foreground hover:bg-primary/90">
-        ← {t(localeMessages, 'core.blog.noPosts.backHome', 'Back to home')}
+      <a href={buildLocalizedPath('/', locale)} class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring h-9 px-4 py-2 bg-primary text-primary-foreground hover:underline underline-offset-4">
+        <ArticleArrow back /> {t(localeMessages, 'core.blog.noPosts.backHome', 'Back to home')}
       </a>
     </div>
   </div>
@@ -71,7 +72,7 @@ const remaining = featured ? posts.slice(3) : posts;
   .continued {
     margin-top: clamp(1.5rem, 3vw, 2.25rem);
     padding-top: clamp(1.5rem, 3vw, 2.25rem);
-    border-top: 1px solid hsl(var(--foreground) / .35);
+    border-top: var(--border-width-default) solid hsl(var(--foreground) / .35);
   }
   .stories { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
   .stories:has(> :only-child) { max-width: 42rem; margin-inline: auto; }

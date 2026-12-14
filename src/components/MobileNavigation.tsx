@@ -132,7 +132,7 @@ export default function MobileNavigation({
                 <a
                   href={primaryCta.href}
                   {...prefetchProps(primaryCta.href)}
-                  className="inline-flex w-full items-center justify-center rounded-full bg-primary px-4 py-3 text-base font-semibold text-primary-foreground transition hover:bg-primary/90"
+                  className="inline-flex w-full items-center justify-center rounded-full bg-primary px-4 py-3 text-base font-semibold text-primary-foreground hover:underline underline-offset-4"
                 >
                   {primaryCta.label}
                 </a>

@@ -29,9 +29,9 @@ const page = {
   sections: [{ type: 'hero', content: { heading: 'New header' } }, { type: 'cta' }]
 };
 
-function preview(kind: string, payload: object, method = 'POST', type = 'application/json') {
+function preview(kind: string, payload: object, method = 'POST', type = 'application/json', headers: Record<string, string> = {}) {
   return readPreview(new Request('http://localhost/api/admin/preview', {
-    method, headers: { 'content-type': type },
+    method, headers: { 'content-type': type, ...headers },
     body: method === 'GET' ? undefined : JSON.stringify({ kind, payload })
   }));
 }
@@ -71,6 +71,20 @@ describe('private draft preview', () => {
     } });
     image.mockResolvedValueOnce(null);
     expect(await preview('post', { ...post, featuredImageId: mediaId })).toMatchObject({ status: 422 });
+  });
+
+  it('selects only installed themes and explicit display modes for private previews', async () => {
+    const headers = { 'X-AdAstro-Preview-Theme': 'nordic-modern', 'X-AdAstro-Preview-Mode': 'dark' };
+    const theme = { preset: 'nordic-modern', mode: 'dark' };
+    expect(await preview('post', post, 'POST', 'application/json', headers)).toMatchObject({ theme });
+    expect(await preview('page', page, 'POST', 'application/json', headers)).toMatchObject({ status: 403 });
+    auth.mockResolvedValue({ role: 'admin' });
+    expect(await preview('page', page, 'POST', 'application/json', headers)).toMatchObject({ theme });
+    const bad = await preview('page', page, 'POST', 'application/json', {
+      'X-AdAstro-Preview-Theme': 'https://example.com/theme.css', 'X-AdAstro-Preview-Mode': 'dark inject'
+    });
+    if (bad instanceof Response) throw new Error('Expected a preview');
+    expect(bad.theme).toEqual({});
   });
 
   it('uses the section and locale rules from publishing', async () => {

@@ -25,7 +25,7 @@ const components = new Map([
   const content = section.content as Record<string, any>;
   const design = content?.design ?? {};
   const isHomeHero = home && section.type === 'hero' && index === 0;
-  const display = design.typography ?? (isHomeHero || section.type !== 'hero' ? 'editorial' : 'theme');
+  const display = design.typography ?? 'theme';
   return (
     <div class="page-band" data-section-index={index} data-section-kind={section.type}
       data-spacing={design.spacing} data-surface={design.surface} data-typeface={display}

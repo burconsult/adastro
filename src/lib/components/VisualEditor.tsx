@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Check, ChevronLeft, Copy, GripVertical, Monitor, Plus, Redo2, Smartphone, Tablet, Trash2, Undo2 } from 'lucide-react';
 import { Dialog, DialogContent } from './ui/dialog';
 import { VisualCanvas } from './VisualCanvas';
+import { PreviewControls, usePreviewDisplay } from './DraftPreview';
 import { SECTION_OPTIONS, createDefaultSection, type SectionDefinition } from './sectionModel';
 import './visual-editor.css';
 
@@ -29,6 +30,7 @@ function Design({ section, home, change }: { section: Section; home: boolean; ch
   const hero = section.type === 'hero';
   const layout = c.layout || (home ? 'cinematic' : c.imageUrl ? 'split' : 'centered');
   const design = c.design ?? {};
+  const focusLabel = c.focalPoint == null ? 'Auto' : c.focalPoint + '%';
   const choose = (name: string, key: string, options: string[], selected: string, nested = true) => (
     <fieldset>
       <legend>{name}</legend>
@@ -43,16 +45,29 @@ function Design({ section, home, change }: { section: Section; home: boolean; ch
     {hero && <>
       {choose('Layout', 'layout', ['cinematic', 'split', 'centered'], layout, false)}
       {choose('Motion', 'motion', ['orbit', 'still'], c.motion || (home && layout === 'cinematic' ? 'orbit' : 'still'), false)}
-      {c.imageUrl && <label>Image focus <output>{c.focalPoint ?? 50}%</output>
-        <input type="range" min={0} max={100} value={c.focalPoint ?? 50}
-          onChange={event => change({ ...c, focalPoint: Number(event.target.value) })}/>
-      </label>}
+      {c.imageUrl && <div>
+        <label>Image focus <span className="ve-focus-value" aria-hidden="true">{focusLabel}</span>
+          <input type="range" min={0} max={100} value={c.focalPoint ?? 50}
+            aria-valuetext={focusLabel}
+            onChange={event => change({ ...c, focalPoint: Number(event.target.value) })}/>
+        </label>
+        {layout === 'cinematic' && c.imageUrl !== '/images/adastro.webp'
+          && Number(c.imageWidth) > 0 && Number(c.imageHeight) > 0
+          && (Number(c.imageWidth) < 1600 || Number(c.imageHeight) < 800) && (
+          <small>This image is {c.imageWidth} × {c.imageHeight} pixels. A wider image of at least 1600 × 800 or a split layout can keep it sharper on large screens.</small>
+        )}
+        {c.focalPoint != null && <button type="button" onClick={() => {
+          const next = { ...c };
+          delete next.focalPoint;
+          change(next);
+        }}>Use automatic focus</button>}
+      </div>}
     </>}
     {['info_blocks','feature_grid'].includes(section.type) && <>
       {choose('Grid', 'treatment', ['cards', 'lines', 'numbered'], c.treatment || (section.type === 'feature_grid' ? 'cards' : 'numbered'), false)}
       {choose('Columns', 'columns', ['2', '3', '4'], String(c.columns ?? 3), false)}
     </>}
-    {choose('Headings', 'typography', ['theme', 'editorial'], design.typography || (home || !hero ? 'editorial' : 'theme'))}
+    {choose('Heading scale', 'typography', ['theme', 'editorial'], design.typography ?? 'theme')}
     {choose('Alignment', 'align', ['left', 'center'], design.align ||
       (section.type === 'cta' || (hero && (layout === 'centered' || (layout === 'split' && !c.imageUrl))) ? 'center' : 'left'))}
     {choose('Spacing', 'spacing', ['compact', 'standard', 'generous'], design.spacing || 'standard')}
@@ -71,6 +86,7 @@ export default function VisualEditor({ sections, payload, onChange, onClose, ren
   const [jump, setJump] = useState(0);
   const [tab, setTab] = useState<'Content' | 'Design'>('Design');
   const [size, setSize] = useState<keyof typeof devices>('Desktop');
+  const display = usePreviewDisplay();
   const [picker, setPicker] = useState(false);
   const [past, setPast] = useState<Snapshot[]>([]);
   const [future, setFuture] = useState<Snapshot[]>([]);
@@ -152,11 +168,12 @@ export default function VisualEditor({ sections, payload, onChange, onClose, ren
         <div className="ve-toolbar">
           <button type="button" onClick={close} className="ve-exit" title="Back to page settings"><ChevronLeft/> Page</button>
           <div className="ve-name"><strong>{title}</strong><small>{dirty ? 'Unsaved changes' : 'No changes'}</small></div>
-          <div className="ve-segment ve-devices" role="group" aria-label="Canvas width">
+          <div className="ve-segment ve-devices" role="group" aria-label="Canvas display">
             {(Object.keys(devices) as (keyof typeof devices)[]).map(device => {
               const Icon = devices[device];
               return <button type="button" aria-label={device} title={device} key={device} aria-pressed={size === device} onClick={() => setSize(device)}><Icon /></button>;
             })}
+            <PreviewControls {...display} />
           </div>
           <div className="ve-tools">
             <button type="button" title="Undo" aria-label="Undo" disabled={!past.length} onClick={() => travel(false)}><Undo2 /></button>
@@ -178,7 +195,7 @@ export default function VisualEditor({ sections, payload, onChange, onClose, ren
           </aside>
           <div className="ve-stage">
             {error && <p className="ve-alert" role="alert">{error}</p>}
-            <VisualCanvas body={JSON.stringify({ kind:'page', payload })} size={size} active={index} jump={jump}
+            <VisualCanvas display={display} body={JSON.stringify({ kind:'page', payload })} size={size} active={index} jump={jump}
               onPick={i => select(i, false)} onClose={close}
               onInline={(i, key, text) => { if (sections[i]) update(i, { ...sections[i].content, [key]: text }); }} />
             <p className="ve-hint">

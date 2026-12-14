@@ -65,6 +65,13 @@
     --elevation-2xl: 0 30px 58px hsl(224 47% 10% / 0.24);
     --font-body: "Avenir Next", "Segoe UI", "Helvetica Neue", Arial, system-ui, -apple-system, sans-serif;
     --font-heading: "Palatino Linotype", "Book Antiqua", Palatino, "Times New Roman", serif;
+    --heading-weight: 600;
+    --display-scale: 1;
+    --display-tracking: -.038em;
+    --motion-duration: 220ms;
+    --motion-lift: 2px;
+    --orbit-period: 10s;
+    --hero-accent: 190 95% 76%;
   }
 
   :root[data-theme="adastro"] {
@@ -262,8 +269,11 @@
     --font-heading: "Palatino Linotype", "Book Antiqua", Palatino, "Times New Roman", serif;
   }
 
-  /* Map semantic contract to Tailwind v4 tokens. */
-  @theme {
+  /* Resolve tokens on the consuming element, including inside ink sections. */
+  @theme inline {
+    --radius-xl: calc(var(--radius-lg) * 1.25);
+    --radius-2xl: calc(var(--radius-lg) * 1.5);
+    --radius-3xl: calc(var(--radius-lg) * 2);
     --color-background: hsl(var(--background));
     --color-foreground: hsl(var(--foreground));
     --color-border: hsl(var(--border));
@@ -343,6 +353,7 @@
   h5,
   h6 {
     font-family: var(--font-heading);
+    font-weight: var(--heading-weight);
   }
 
   a {
@@ -393,11 +404,11 @@
   border-radius: inherit;
   background: linear-gradient(145deg, hsl(var(--primary) / 0.08), transparent 45%, hsl(var(--accent) / 0.12));
   opacity: 0;
-  transition: opacity 0.3s ease;
+  transition: opacity var(--motion-duration) ease;
 }
 
 .surface-card:hover {
-  transform: translateY(-2px);
+  transform: translateY(calc(-1 * var(--motion-lift)));
   box-shadow: var(--elevation-lg);
   border-color: hsl(var(--border-strong));
 }
@@ -416,7 +427,7 @@
 }
 
 .surface-cta:hover {
-  transform: translateY(-2px);
+  transform: translateY(calc(-1 * var(--motion-lift)));
   box-shadow: var(--elevation-lg);
   border-color: hsl(var(--border-strong));
 }
@@ -428,6 +439,13 @@
 .surface-cta-body {
   @apply mt-3 text-sm text-muted-foreground;
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .mascot-float { animation: mascot-float calc(var(--orbit-period) * .4) ease-in-out infinite; }
+  .mascot-orbit { transform-origin: center; animation: mascot-orbit var(--orbit-period) linear infinite; }
+}
+@keyframes mascot-float { 50% { transform: translateY(-6px); } }
+@keyframes mascot-orbit { to { transform: rotate(1turn); } }
 
 .surface-reveal {
   animation: surface-rise 0.55s ease-out both;
@@ -449,8 +467,8 @@
     animation: none;
   }
 
-  .surface-card,
-  .surface-cta {
+  .surface-card, .surface-card:hover, .surface-card::after,
+  .surface-cta, .surface-cta:hover {
     transition: none;
     transform: none;
   }
@@ -469,11 +487,11 @@
   border-style: solid;
   border-width: var(--border-width-default);
   transition:
-    background-color 180ms ease,
-    color 180ms ease,
-    border-color 180ms ease,
-    box-shadow 180ms ease,
-    transform 180ms ease;
+    background-color var(--motion-duration) ease,
+    color var(--motion-duration) ease,
+    border-color var(--motion-duration) ease,
+    box-shadow var(--motion-duration) ease,
+    transform var(--motion-duration) ease;
 }
 
 .btn:focus-visible,
@@ -495,8 +513,9 @@
 
 .btn:hover,
 .btn-primary:hover {
-  background-color: hsl(var(--link-hover));
-  border-color: hsl(var(--link-hover));
+  box-shadow: var(--elevation-sm);
+  text-decoration: underline;
+  text-underline-offset: .2em;
 }
 
 .btn-secondary {
@@ -592,6 +611,11 @@
   --tw-prose-pre-bg: hsl(var(--surface-2));
   --tw-prose-th-borders: hsl(var(--border));
   --tw-prose-td-borders: hsl(var(--border));
+}
+
+.article-prose :where(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--font-heading);
+  font-weight: var(--heading-weight);
 }
 
 .article-prose :where(a:hover) {

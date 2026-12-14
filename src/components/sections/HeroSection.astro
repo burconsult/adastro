@@ -1,5 +1,8 @@
 ---
 import ResponsiveImage from "@/components/ResponsiveImage.astro";
+import orbitSmall from "@/assets/orbit-800.avif?url";
+import orbitMedium from "@/assets/orbit-1200.avif?url";
+import orbitLarge from "@/assets/orbit-1774.avif?url";
 import { getLocaleMessages, t } from "@/lib/i18n/runtime";
 import { applyArticleBasePathToHref } from "@/lib/routing/articles";
 import { localizeHref } from "@/lib/i18n/locales";
@@ -30,20 +33,25 @@ const secondaryHref = rawSecondaryHref
   : '';
 const imageUrl = typeof content.imageUrl === 'string' ? content.imageUrl : '';
 const imageAlt = typeof content.imageAlt === 'string' ? content.imageAlt : 'Hero image';
-const imageWidth = Number.isSafeInteger(Number(content.imageWidth)) && Number(content.imageWidth) > 0 ? Number(content.imageWidth) : 1440;
-const imageHeight = Number.isSafeInteger(Number(content.imageHeight)) && Number(content.imageHeight) > 0 ? Number(content.imageHeight) : 900;
+const bundledArt = imageUrl === '/images/adastro.webp';
+const imageWidth = bundledArt ? 1774 : Number.isSafeInteger(Number(content.imageWidth)) && Number(content.imageWidth) > 0 ? Number(content.imageWidth) : 1440;
+const imageHeight = bundledArt ? 887 : Number.isSafeInteger(Number(content.imageHeight)) && Number(content.imageHeight) > 0 ? Number(content.imageHeight) : 900;
 const isHome = Astro.props.home === true;
 const layout = content.layout || (isHome ? 'cinematic' : imageUrl ? 'split' : 'centered');
 const animate = content.motion ? content.motion === 'orbit' : isHome && layout === 'cinematic';
-const focal = Number.isInteger(content.focalPoint) ? Math.max(0, Math.min(100, content.focalPoint)) : 50;
-const artSize = layout === 'cinematic' ? '100vw' : '(max-width: 800px) 100vw, 600px';
+const focal = Number.isInteger(content.focalPoint) ? Math.max(0, Math.min(100, content.focalPoint)) : undefined;
+const focalX = focal ?? (bundledArt ? 68 : 50);
+// Account for the part clipped by object-fit: cover in tall frames.
+const artSize = layout === 'cinematic'
+  ? '(max-width: 800px) max(100vw, 42rem), clamp(76rem, 86vw, 110rem)'
+  : layout === 'centered' ? 'min(100vw, 66rem)' : '(max-width: 800px) 120vw, min(84vw, 60rem)';
 const messages = getLocaleMessages(localePrefix || 'en');
 const pauseLabel = t(messages, 'core.hero.pause', 'Pause motion');
 const playLabel = t(messages, 'core.hero.play', 'Play motion');
 ---
 
 <section class="page-hero" data-layout={layout} data-image={imageUrl ? 'yes' : 'no'}
-  style={`--hero-focus:${focal}%`}>
+  style={`--hero-focus-x:${focalX}%;--hero-focus-y:${focal ?? 50}%`}>
   {animate && (
     <label class="orbit-control">
       <input type="checkbox" />
@@ -72,7 +80,12 @@ const playLabel = t(messages, 'core.hero.play', 'Play motion');
       <div class="hero-art">
         {imageUrl && (
           <ResponsiveImage src={imageUrl} alt={imageAlt} width={imageWidth} height={imageHeight}
-            priority={priority} sizes={artSize} class="hero-picture" />
+            priority={priority} sizes={artSize} class="hero-picture">
+            {bundledArt && (
+              <source type="image/avif" sizes={artSize}
+                srcset={`${orbitSmall} 800w, ${orbitMedium} 1200w, ${orbitLarge} 1774w`} />
+            )}
+          </ResponsiveImage>
         )}
         {animate && (
           <adastro-sky class="hero-sky" aria-hidden="true">

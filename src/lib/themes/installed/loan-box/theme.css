@@ -61,6 +61,13 @@
   --sidebar-ring: 215.5 90.2% 23.9%;
   --font-body: 'Roboto', 'Helvetica Neue', Arial, sans-serif;
   --font-heading: 'Rubik', 'Helvetica Neue', Arial, sans-serif;
+  --heading-weight: 600;
+  --display-scale: 0.97;
+  --display-tracking: -.042em;
+  --motion-duration: 190ms;
+  --motion-lift: 2px;
+  --orbit-period: 10s;
+  --hero-accent: 267 90% 85%;
 }
 
 .dark[data-theme="loan-box"] {
