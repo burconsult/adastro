@@ -4,6 +4,31 @@ All notable changes to AdAstro are documented in this file.
 
 ## Unreleased
 
+### Added
+- Private previews for unsaved pages and posts at desktop, tablet and phone widths.
+- Browser draft recovery, unsaved change warnings and visible save status for both editors.
+- Media library selection for hero images, images, videos and posters. Page sections support duplication and undoing the last removal.
+- Scheduled updates for published posts. Editors can load, replace or cancel one pending update while readers see the current version.
+
+### Changed
+- Admin and MCP page saves now commit the page, ordered sections and version history together. Reordering keeps section IDs stable. A stale edit or restore can be rejected before overwriting newer work.
+- MCP lists, lookups and creates support locales. Slug lookups and new content use the site default when the locale is omitted. Updates can check the target language and the last saved timestamp.
+- Public archives and search paginate in the database using the configured page size. The sitemap reads published content in batches for each locale.
+- The setup wizard checks the editorial tables and functions before it runs automation or marks setup complete.
+- Admin pages use the role in Supabase app metadata. Authors must have a linked author profile to open the workspace.
+
+### Fixed
+- Scheduling an update keeps the post live. The worker pauses stale or unauthorized revisions, preserves the original publication date and records each successful update in the version history and audit log.
+- Scheduling uses local time. SEO previews use the actual slug, locale and article settings. Existing slugs stay stable when the title changes.
+- Navigation fetches only linked page titles. Hero and image sections use responsive image sources when supported.
+- Page tools now describe the supported section fields, reject unrecognized section types and select a visible layout when sections arrive without a template.
+- Partial page updates preserve omitted sections and metadata. Clearing the last EditorJS block removes stale HTML while legacy HTML-only pages retain their body.
+- Partial MCP post updates preserve omitted EditorJS blocks, excerpt, SEO metadata and media links.
+
+### Migration Notes
+- Existing sites current through 1.6 must apply `infra/supabase/migrations/012_atomic_page_saves.sql` and then `infra/supabase/migrations/013_scheduled_post_revisions.sql` before deployment.
+- Fresh sites use the updated `infra/supabase/migrations/000_core.sql`. See [upgrade checks](INSTALLATION.md#upgrading-an-existing-site).
+
 ## 1.6.0 "Multiverse" - 2026-08-04
 
 ### Added

@@ -234,11 +234,22 @@ flowchart TD
   L -- "Yes" --> M["Mark setup complete and launch"]
 ```
 
-## Existing Database Safety Notes
+## Upgrading an existing site
 
-- Core SQL is additive/idempotent and intended for non-empty DBs.
-- Do not run destructive reset commands on production data.
-- Always validate schema and auth settings in `/setup` after changes.
+Use the numbered upgrades in `infra/supabase/migrations/` on an existing database. Reserve `000_core.sql` for fresh installations. Keep a backup and test against a separate staging project before updating production.
+
+For a site current through `011_editorial_audit_trail.sql` (1.6), run these files in Supabase SQL Editor in order **before deploying the new app**.
+
+1. [012_atomic_page_saves.sql](infra/supabase/migrations/012_atomic_page_saves.sql) installs the service-only page save function. Page creates, edits and restores require it. A failed write rolls back the page, its sections and the history entry together.
+2. [013_scheduled_post_revisions.sql](infra/supabase/migrations/013_scheduled_post_revisions.sql) adds private scheduled revisions for live posts and a one-minute Supabase Cron worker.
+
+For older versions, check the [SQL layout and upgrade notes](docs/database-sql-layout.md) for earlier pending migrations. Keep the existing data and skip the demo seed and development reset commands.
+
+Before deployment, check that staff roles are set in Supabase Auth `app_metadata.role`. A role stored only in user-editable profile metadata grants no staff access. Link each author to their profile via `authors.auth_user_id`. Admins can use the workspace without a linked author. Setup status, automation and completion now check for the upgraded schema.
+
+After deploying, save a draft with two sections and restore an earlier version. Confirm the section order, check scheduled publishing in **Supabase → Integrations → Cron**, and review setup checks if setup re-entry is enabled. No additional environment variables are needed for these migrations.
+
+In staging, schedule an edit to a published article a few minutes ahead. Confirm the original is still public while the update waits. After the next minute tick following the due time, verify the revised content, unchanged publication date, version history and audit event. If the post editor reports **Review needed**, check the live post, account permissions and linked assets before scheduling again.
 
 ## Optional / Advanced Variables
 

@@ -7,6 +7,9 @@ Owned by core schema and core repositories/services:
 - `authors`
 - `posts`
 - `post_versions`
+- `scheduled_posts`
+- `scheduled_post_revisions` (service only)
+- `audit_events`
 - `pages`
 - `page_sections`
 - `page_versions`
@@ -17,6 +20,10 @@ Owned by core schema and core repositories/services:
 - `media_assets`
 - `migration_artifacts` (if present in core migration)
 - other core operational tables from `000_core.sql`
+
+Page creates, updates and restores use `public.save_page_with_sections`. Only the service role can execute it. The function writes `pages`, `page_sections` and `page_versions` in one transaction. The admin API checks page ownership before issuing the write and passes the expected author for author-owned edits.
+
+The service-only `public.save_post_revision` function locks the post before checking the live timestamp and pending revision ID. Scheduling, replacing and canceling a revision also write an audit event. The database owner runs `public.process_scheduled_post_revisions()` once a minute. The worker checks the post timestamp and current publishing permissions, then updates content and taxonomy, writes a version and audit event, and removes the queued copy in one transaction. Failed items stay available for review. Deleting a post or the scheduling account removes its pending copy.
 
 ## 2. Feature-Owned Tables
 

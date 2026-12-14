@@ -1,0 +1,38 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import PostArticle from "@/components/PostArticle.astro";
+import PageRenderer from "@/components/PageRenderer.astro";
+import BlogArchive from "@/components/BlogArchive.astro";
+import { getPublishedPostPage } from "@/lib/astro-helpers";
+import { getSiteContentPreferences, getSiteContentRouting } from "@/lib/site-config";
+import { buildArticlesIndexPath, buildArticlesPagePath, DEFAULT_ARTICLE_ROUTING } from "@/lib/routing/articles";
+import { readPreview } from "@/lib/editorial/preview";
+
+export const prerender = false;
+
+const draft = await readPreview(Astro.request);
+if (draft instanceof Response) return draft;
+
+const { locale } = draft;
+Astro.locals.locale = locale;
+Astro.response.headers.set('X-AdAstro-Preview', '1');
+Astro.response.headers.set('X-Robots-Tag', 'noindex, noarchive');
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const { articleBasePath, articlePermalinkStyle } = await getSiteContentRouting();
+const routing = { basePath: articleBasePath, permalinkStyle: articlePermalinkStyle, localePrefix: locale };
+const isArchive = draft.kind === 'page' && [articleBasePath, DEFAULT_ARTICLE_ROUTING.basePath].includes(draft.page.slug);
+const archive = isArchive
+  ? await getPublishedPostPage({ locale, perPage: (await getSiteContentPreferences()).postsPerPage })
+  : null;
+---
+<BaseLayout preview hideFooterNewsletter title={draft.kind === 'post' ? draft.post.title : draft.page.title}>
+  {draft.kind === 'post' ? (
+    <PostArticle post={draft.post} locale={locale} articlesIndexPath={buildArticlesIndexPath(routing)} preview />
+  ) : (
+    <PageRenderer page={draft.page} showTitle={draft.page.slug !== 'home'} />
+  )}
+  {archive && (
+    <BlogArchive posts={archive.posts} pagination={archive.pagination} locale={locale}
+      articleBasePath={articleBasePath} pageHref={(page: number) => buildArticlesPagePath(page, routing)} />
+  )}
+</BaseLayout>

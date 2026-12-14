@@ -1,7 +1,7 @@
 {
   "project": "adastro",
   "version": "1.6.0",
-  "lastUpdated": "2026-08-04",
+  "lastUpdated": "2026-12-14",
   "surfaces": {
     "public": {
       "entryRoots": [
@@ -74,7 +74,9 @@
       "infra/supabase/migrations/008_content_versioning.sql",
       "infra/supabase/migrations/009_privileged_function_surface_hardening.sql",
       "infra/supabase/migrations/010_scheduled_publishing.sql",
-      "infra/supabase/migrations/011_editorial_audit_trail.sql"
+      "infra/supabase/migrations/011_editorial_audit_trail.sql",
+      "infra/supabase/migrations/012_atomic_page_saves.sql",
+      "infra/supabase/migrations/013_scheduled_post_revisions.sql"
     ],
     "setupRuntime": "src/lib/setup/runtime.ts",
     "dataAccess": "src/lib/database/repositories",
@@ -112,6 +114,19 @@
     ],
     "config": [
       "src/lib/config/media.ts"
+    ],
+    "editorial": [
+      "src/lib/pages/sections.ts",
+      "src/lib/pages/write.ts",
+      "src/lib/editorial/preview.ts",
+      "src/lib/editorial/post-draft.ts",
+      "src/lib/components/useEditorDraft.tsx"
+    ],
+    "publicDiscovery": [
+      "src/lib/astro-helpers.ts",
+      "src/lib/database/navigation.ts",
+      "src/lib/database/sitemap.ts",
+      "src/components/ArchivePagination.astro"
     ]
   },
   "features": {
@@ -147,6 +162,7 @@
       "post_categories",
       "post_tags",
       "scheduled_posts",
+      "scheduled_post_revisions",
       "audit_events",
       "media_assets"
     ],

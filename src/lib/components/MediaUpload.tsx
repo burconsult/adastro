@@ -24,6 +24,10 @@ export const MediaUpload: React.FC<MediaUploadProps> = ({
   } | null>(null);
 
   const handleFileUpload = useCallback(async (file: File) => {
+    if ((accept === 'image/*' || accept === 'video/*') && !file.type.startsWith(accept.slice(0, -1))) {
+      onError?.(new Error(`Choose a valid ${accept.split('/')[0]} file.`));
+      return;
+    }
     if (file.size > maxFileSize) {
       onError?.(new Error(`File size exceeds ${maxFileSize / 1024 / 1024}MB limit`));
       return;
@@ -46,7 +50,7 @@ export const MediaUpload: React.FC<MediaUploadProps> = ({
       setUploading(false);
       setTimeout(() => setUploadProgress(null), 2000);
     }
-  }, [maxFileSize, onUploadComplete, onError]);
+  }, [accept, maxFileSize, onUploadComplete, onError]);
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();

@@ -1,14 +1,17 @@
-import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import PostContentEditor from './PostContentEditor';
 import EditorJSEditor from './EditorJSEditor';
 import { MediaManager } from './MediaManager';
 import { SEOMetadataEditor } from './SEOMetadataEditor';
 import { CategoryTagSelector } from './CategoryTagSelector';
+import { DraftPreview } from './DraftPreview';
+import { useEditorDraft } from './useEditorDraft';
 import { PublishingControls } from './PublishingControls';
 import { ToastProvider, useToast } from '@/lib/components/ui/toast';
 import { editorJsToHtml, htmlToEditorJs, normalizeEditorJsData } from '@/lib/editorjs';
 import type { EditorJSData } from '@/lib/editorjs/types';
 import type { BlogPost, Author, Category, Tag, SEOMetadata, MediaAsset } from '../types/index.js';
+import { buildArticlePostPath } from '@/lib/routing/articles';
 import { getPostEditorExtensions } from '@/lib/features/ui';
 
 const areFieldValuesEqual = (prevValue: unknown, nextValue: unknown): boolean => {
@@ -37,6 +40,7 @@ const areFieldValuesEqual = (prevValue: unknown, nextValue: unknown): boolean =>
 };
 
 interface PostEditorProps {
+  editorUserId?: string;
   post?: BlogPost;
   authors: Author[];
   categories: Category[];
@@ -98,25 +102,36 @@ type ContentVersionSummary = {
   };
 };
 
-const serializePostFormData = (data: PostFormData) => {
-  return JSON.stringify({
-    title: data.title,
-    slug: data.slug,
-    locale: data.locale,
-    content: data.content,
-    blocks: data.blocks,
-    excerpt: data.excerpt,
-    authorId: data.authorId,
-    status: data.status,
-    publishedAt: data.publishedAt ? data.publishedAt.toISOString() : null,
-    categoryIds: data.categoryIds,
-    tagIds: data.tagIds,
-    featuredImageId: data.featuredImageId ?? null,
-    featuredImage: data.featuredImage ? { id: data.featuredImage.id, url: data.featuredImage.url } : null,
-    audioAssetId: data.audioAssetId ?? null,
-    audioAsset: data.audioAsset ? { id: data.audioAsset.id, url: data.audioAsset.url } : null,
-    seoMetadata: data.seoMetadata
-  });
+const generateSlug = (title: string): string => {
+  return title
+    .toLowerCase()
+    .trim()
+    .replace(/[^\w\s-]/g, '')
+    .replace(/[\s_-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+};
+
+const postToForm = (post: BlogPost | undefined, defaultLocale: string, authorId: string, useBlocks: boolean): PostFormData => {
+  const blocks = normalizeEditorJsData(post?.blocks ?? {});
+  const content = post?.content || '';
+  return {
+    title: post?.title || '',
+    slug: post?.slug || '',
+    locale: post?.locale || defaultLocale,
+    content,
+    blocks: useBlocks && !blocks.blocks.length && content ? htmlToEditorJs(content) : blocks,
+    excerpt: post?.excerpt || '',
+    authorId: post?.author?.id || authorId,
+    status: post?.status || 'draft',
+    publishedAt: post?.publishedAt ? new Date(post.publishedAt) : undefined,
+    categoryIds: post?.categories?.map((c) => c.id) || [],
+    tagIds: post?.tags?.map((t) => t.id) || [],
+    featuredImageId: post?.featuredImage?.id ?? post?.featuredImageId,
+    featuredImage: post?.featuredImage || null,
+    audioAssetId: post?.audioAssetId,
+    audioAsset: post?.audioAsset || null,
+    seoMetadata: post?.seoMetadata || {}
+  };
 };
 
 type AlternateLocaleEntry = {
@@ -162,6 +177,7 @@ export const PostEditor: React.FC<PostEditorProps> = (props) => (
 
 const PostEditorInner: React.FC<PostEditorProps> = ({
   post,
+  editorUserId,
   authors,
   categories,
   tags,
@@ -182,8 +198,8 @@ const PostEditorInner: React.FC<PostEditorProps> = ({
     return {
       ...post,
       publishedAt: post.publishedAt ? new Date(post.publishedAt) : undefined,
-      createdAt: post.createdAt ? new Date(post.createdAt) : undefined,
-      updatedAt: post.updatedAt ? new Date(post.updatedAt) : undefined,
+      createdAt: new Date(post.createdAt),
+      updatedAt: new Date(post.updatedAt),
       categories: post.categories ?? [],
       tags: post.tags ?? [],
       blocks: normalizeEditorJsData(post.blocks ?? {})
@@ -191,53 +207,50 @@ const PostEditorInner: React.FC<PostEditorProps> = ({
   }, [post]);
 
   const [tagOptions, setTagOptions] = useState<Tag[]>(tags);
-  const [formData, setFormData] = useState<PostFormData>(() => ({
-    title: normalizedPost?.title || '',
-    slug: normalizedPost?.slug || '',
-    locale: normalizedPost?.locale || defaultLocale,
-    content: normalizedPost?.content || '',
-    blocks: normalizedPost?.blocks ?? { blocks: [] },
-    excerpt: normalizedPost?.excerpt || '',
-    authorId: normalizedPost?.author?.id || authors[0]?.id || '',
-    status: normalizedPost?.status || 'draft',
-    publishedAt: normalizedPost?.publishedAt,
-    categoryIds: normalizedPost?.categories.map((c) => c.id) || [],
-    tagIds: normalizedPost?.tags.map((t) => t.id) || [],
-    featuredImageId: normalizedPost?.featuredImage?.id,
-    featuredImage: normalizedPost?.featuredImage || null,
-    audioAssetId: normalizedPost?.audioAssetId,
-    audioAsset: normalizedPost?.audioAsset || null,
-    seoMetadata: normalizedPost?.seoMetadata || {}
-  }));
-
+  const [formData, setFormData] = useState<PostFormData>(() => {
+    const data = postToForm(post, defaultLocale, authors[0]?.id || '', blockEditorEnabled);
+    if (mode === 'create' && !data.slug) data.slug = generateSlug(data.title);
+    return data;
+  });
   const [saving, setSaving] = useState(false);
   const [editorMode, setEditorMode] = useState<'editorjs' | 'source'>(blockEditorEnabled ? 'editorjs' : 'source');
+  const [live, setLive] = useState({ formData, editorMode });
+  const [revisionBusy, setRevisionBusy] = useState(false);
+  const [revisionLoad, setRevisionLoad] = useState(0);
   const [showMediaManager, setShowMediaManager] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [slugStatus, setSlugStatus] = useState<'idle' | 'checking' | 'available' | 'conflict' | 'error'>('idle');
   const [slugMessage, setSlugMessage] = useState('');
-  const [autosaveTimestamp, setAutosaveTimestamp] = useState<Date | null>(null);
-  const [lastSavedAt, setLastSavedAt] = useState<Date | null>(normalizedPost?.updatedAt ?? null);
   const [versions, setVersions] = useState<ContentVersionSummary[]>([]);
   const [versionsLoading, setVersionsLoading] = useState(false);
   const [restoringVersionId, setRestoringVersionId] = useState<string | null>(null);
   const [slugDirty, setSlugDirty] = useState(() => Boolean(normalizedPost?.slug));
-  const draftKey = useMemo(
-    () => (mode === 'edit' && normalizedPost?.id ? `post-editor-${normalizedPost.id}` : 'post-editor-new'),
-    [mode, normalizedPost?.id]
-  );
-  const [hydrated, setHydrated] = useState(false);
+  const draft = useEditorDraft({
+    kind: 'post',
+    userId: editorUserId,
+    id: mode === 'edit' ? post?.id : undefined,
+    sourceId: variantSource?.id,
+    updatedAt: post?.updatedAt,
+    form: formData,
+    editorMode,
+    recover: (data, previousMode) => {
+      setFormData({
+        ...data,
+        blocks: normalizeEditorJsData(data.blocks),
+        status: formData.status,
+        publishedAt: formData.publishedAt
+      });
+      setSlugDirty(true);
+      setEditorMode(blockEditorEnabled && previousMode !== 'source' ? 'editorjs' : 'source');
+    }
+  });
+  const { ready: hydrated, dirty: hasUnsavedChanges, saved, base } = draft;
   const activeFeatureSet = useMemo(() => new Set(activeFeatureIds), [activeFeatureIds]);
   const editorExtensions = useMemo(
     () => getPostEditorExtensions().filter((extension) => activeFeatureSet.has(extension.id)),
     [activeFeatureSet]
   );
-  const savedSnapshotRef = useRef(serializePostFormData(formData));
   const isEditorJsActive = blockEditorEnabled && editorMode === 'editorjs';
-  const hasUnsavedChanges = useMemo(
-    () => serializePostFormData(formData) !== savedSnapshotRef.current,
-    [formData]
-  );
   const selectedTagNames = useMemo(
     () => tagOptions.filter((tag) => formData.tagIds.includes(tag.id)).map((tag) => tag.name),
     [formData.tagIds, tagOptions]
@@ -249,14 +262,13 @@ const PostEditorInner: React.FC<PostEditorProps> = ({
         .filter((loader): loader is NonNullable<typeof loader> => Boolean(loader)),
     [editorExtensions]
   );
-  const seoPreviewPathTemplate = useMemo(() => {
-    const localePrefix = `/${(formData.locale || defaultLocale).replace(/^\/+|\/+$/g, '')}`;
-    if (articlePermalinkStyle === 'wordpress') {
-      return `${localePrefix}/YYYY/MM/DD/{slug}/`;
-    }
-    const basePath = (articleBasePath || 'articles').replace(/^\/+|\/+$/g, '') || 'articles';
-    return `${localePrefix}/${basePath}/{slug}/`;
-  }, [articleBasePath, articlePermalinkStyle, defaultLocale, formData.locale]);
+  const seoPreviewPath = articlePermalinkStyle === 'wordpress' && !formData.publishedAt
+    ? `/${formData.locale || defaultLocale}/YYYY/MM/DD/${formData.slug || 'post-slug'}/`
+    : buildArticlePostPath(formData.slug || 'post-slug', formData.publishedAt, {
+      basePath: articleBasePath,
+      permalinkStyle: articlePermalinkStyle,
+      localePrefix: formData.locale || defaultLocale
+    });
   const localeOptions = useMemo(() => {
     const normalized = Array.isArray(supportedLocales)
       ? supportedLocales.filter((locale) => typeof locale === 'string' && locale.trim().length > 0)
@@ -270,6 +282,7 @@ const PostEditorInner: React.FC<PostEditorProps> = ({
   );
 
   const updateField = useCallback((field: keyof typeof formData, value: any) => {
+    if (field === 'slug') setSlugDirty(true);
     setFormData((prev) => ({
       ...prev,
       [field]: value
@@ -303,7 +316,7 @@ const PostEditorInner: React.FC<PostEditorProps> = ({
       const response = await fetch(`/api/admin/posts/${normalizedPost.id}/versions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ versionId })
+        body: JSON.stringify({ versionId, expectedUpdatedAt: base })
       });
       if (!response.ok) {
         const errorPayload = await response.json().catch(() => null);
@@ -314,6 +327,7 @@ const PostEditorInner: React.FC<PostEditorProps> = ({
         title: 'Version restored',
         description: 'The restored post has been saved as the latest version.'
       });
+      saved(formData);
       window.location.reload();
     } catch (error) {
       toast({
@@ -324,7 +338,7 @@ const PostEditorInner: React.FC<PostEditorProps> = ({
     } finally {
       setRestoringVersionId(null);
     }
-  }, [mode, normalizedPost?.id, toast]);
+  }, [base, formData, mode, normalizedPost?.id, saved, toast]);
 
   const setFeaturedImage = useCallback((asset: MediaAsset) => {
     setFormData((prev) => ({
@@ -406,127 +420,12 @@ const PostEditorInner: React.FC<PostEditorProps> = ({
     ) : null
   );
 
+  // Only a new, untouched permalink follows the title.
   useEffect(() => {
-    if (typeof window === 'undefined' || hydrated) return;
-    try {
-      const saved = window.localStorage.getItem(draftKey);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        const parsedBlocks = normalizeEditorJsData(parsed.blocks ?? {});
-        setFormData((prev) => ({
-          ...prev,
-          ...parsed,
-          locale: typeof parsed.locale === 'string' && parsed.locale.trim().length > 0
-            ? parsed.locale
-            : prev.locale,
-          blocks: parsedBlocks.blocks.length > 0 ? parsedBlocks : prev.blocks,
-          publishedAt: parsed.publishedAt ? new Date(parsed.publishedAt) : prev.publishedAt,
-          featuredImage: parsed.featuredImage || prev.featuredImage,
-          audioAsset: parsed.audioAsset || prev.audioAsset
-        }));
-        if (parsed.updatedAt) {
-          setAutosaveTimestamp(new Date(parsed.updatedAt));
-        }
-      }
-    } catch (error) {
-      console.warn('Failed to load draft from storage', error);
-    } finally {
-      setHydrated(true);
-    }
-  }, [draftKey, hydrated]);
-
-  // Auto-generate slug from title when user hasn't edited slug manually
-  useEffect(() => {
-    if (!hydrated) return;
-    if (!formData.title.trim()) return;
-    if (slugDirty && formData.slug) return;
+    if (mode !== 'create' || !hydrated || slugDirty || !formData.title.trim()) return;
     const generated = generateSlug(formData.title);
     setFormData((prev) => (prev.slug === generated ? prev : { ...prev, slug: generated }));
-  }, [formData.title, slugDirty, hydrated]);
-
-  // Persist autosave to localStorage
-  useEffect(() => {
-    if (!hydrated) return;
-    const handle = window.setTimeout(() => {
-      try {
-        const snapshot = {
-          ...formData,
-          publishedAt: formData.publishedAt ? formData.publishedAt.toISOString() : undefined,
-          featuredImage: formData.featuredImage ?? null,
-          updatedAt: new Date().toISOString()
-        };
-        window.localStorage.setItem(draftKey, JSON.stringify(snapshot));
-        setAutosaveTimestamp(new Date(snapshot.updatedAt));
-      } catch (error) {
-        console.warn('Failed to persist draft', error);
-      }
-    }, 1000);
-
-    return () => window.clearTimeout(handle);
-  }, [formData, draftKey, hydrated]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    if (!hasUnsavedChanges || saving) return;
-
-    const beforeUnloadHandler = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = '';
-    };
-
-    const anchorNavigationHandler = (event: MouseEvent) => {
-      const target = event.target as HTMLElement | null;
-      const anchor = target?.closest('a[href]') as HTMLAnchorElement | null;
-      if (!anchor) return;
-      if (anchor.target === '_blank' || anchor.hasAttribute('download')) return;
-
-      const href = anchor.getAttribute('href');
-      if (!href || href.startsWith('#') || href.startsWith('javascript:')) return;
-
-      const nextUrl = new URL(anchor.href, window.location.href);
-      const currentUrl = new URL(window.location.href);
-      const isSameDocument = nextUrl.pathname === currentUrl.pathname
-        && nextUrl.search === currentUrl.search
-        && nextUrl.hash === currentUrl.hash;
-
-      if (isSameDocument) return;
-
-      const requestConfirm = (window as typeof window & {
-        requestConfirm?: (options: {
-          title: string;
-          description?: string;
-          confirmLabel?: string;
-          cancelLabel?: string;
-          tone?: 'default' | 'destructive';
-        }) => Promise<boolean>;
-      }).requestConfirm;
-
-      event.preventDefault();
-      event.stopPropagation();
-
-      if (typeof requestConfirm === 'function') {
-        void requestConfirm({
-          title: 'Leave editor?',
-          description: 'You have unsaved changes. Leave this page without saving?',
-          confirmLabel: 'Leave page',
-          cancelLabel: 'Stay here',
-          tone: 'destructive'
-        }).then((confirmed) => {
-          if (confirmed) {
-            window.location.href = nextUrl.toString();
-          }
-        });
-      }
-    };
-
-    window.addEventListener('beforeunload', beforeUnloadHandler);
-    document.addEventListener('click', anchorNavigationHandler, true);
-
-    return () => {
-      window.removeEventListener('beforeunload', beforeUnloadHandler);
-      document.removeEventListener('click', anchorNavigationHandler, true);
-    };
-  }, [hasUnsavedChanges, saving]);
+  }, [mode, formData.title, slugDirty, hydrated]);
 
   // Slug validation
   useEffect(() => {
@@ -585,15 +484,6 @@ const PostEditorInner: React.FC<PostEditorProps> = ({
     void fetchVersions();
   }, [fetchVersions]);
 
-  const generateSlug = (title: string): string => {
-    return title
-      .toLowerCase()
-      .trim()
-      .replace(/[^\w\s-]/g, '')
-      .replace(/[\s_-]+/g, '-')
-      .replace(/^-+|-+$/g, '');
-  };
-
   const validateForm = (): boolean => {
     const newErrors: Record<string, string> = {};
 
@@ -628,6 +518,23 @@ const PostEditorInner: React.FC<PostEditorProps> = ({
     return Object.keys(newErrors).length === 0;
   };
 
+  const saveFields = useMemo(() => {
+    const { featuredImage, audioAsset, publishedAt, status, ...rest } = formData;
+    const blocks = normalizeEditorJsData(rest.blocks);
+    const alternateLocales = sanitizeAlternateLocalesForSave(rest.seoMetadata.alternateLocales, rest.locale || defaultLocale);
+    return {
+      ...rest,
+      blocks,
+      content: rest.content.trim() ? rest.content : editorJsToHtml(blocks),
+      featuredImageId: rest.featuredImageId ?? null,
+      audioAssetId: rest.audioAssetId ?? null,
+      seoMetadata: {
+        ...rest.seoMetadata,
+        alternateLocales: alternateLocales.length > 0 ? alternateLocales : undefined
+      }
+    };
+  }, [formData, defaultLocale]);
+
   const handleSave = useCallback(async (status: 'draft' | 'published' | 'scheduled', publishedAt?: Date) => {
     if (!validateForm()) return;
 
@@ -638,29 +545,7 @@ const PostEditorInner: React.FC<PostEditorProps> = ({
         : status === 'published'
           ? (formData.status === 'published' && formData.publishedAt ? formData.publishedAt : new Date())
           : undefined;
-      const { featuredImage, audioAsset, ...rest } = formData;
-      const normalizedBlocks = normalizeEditorJsData(rest.blocks ?? {});
-      const contentFromBlocks = normalizedBlocks.blocks.length > 0 ? editorJsToHtml(normalizedBlocks) : '';
-      const contentToPersist = rest.content && rest.content.trim().length > 0 ? rest.content : contentFromBlocks;
-      const normalizedAlternateLocales = sanitizeAlternateLocalesForSave(
-        (rest.seoMetadata as any)?.alternateLocales,
-        rest.locale || defaultLocale
-      );
-      const seoMetadataToPersist = {
-        ...(rest.seoMetadata || {}),
-        alternateLocales: normalizedAlternateLocales.length > 0 ? normalizedAlternateLocales : undefined
-      };
-      const payload: Record<string, any> = {
-        ...rest,
-        content: contentToPersist,
-        blocks: normalizedBlocks,
-        status,
-        audioAssetId: rest.audioAssetId,
-        seoMetadata: seoMetadataToPersist
-      };
-      if (nextPublishedAt) {
-        payload.publishedAt = nextPublishedAt;
-      }
+      const payload = { ...saveFields, status, publishedAt: nextPublishedAt, expectedUpdatedAt: mode === 'edit' ? base : undefined };
 
       const url = mode === 'create' ? '/api/admin/posts' : `/api/admin/posts/${post?.id}`;
       const method = mode === 'create' ? 'POST' : 'PUT';
@@ -690,18 +575,11 @@ const PostEditorInner: React.FC<PostEditorProps> = ({
         publishedAt: savedPublishedAt
       }));
 
-      savedSnapshotRef.current = serializePostFormData({
-        ...formData,
-        status: savedStatus,
-        publishedAt: savedPublishedAt
-      });
-      setLastSavedAt(new Date());
+      const next = { ...formData, status: savedStatus, publishedAt: savedPublishedAt };
+      setLive({ formData: next, editorMode });
+      saved(next, savedPost.updatedAt);
       void fetchVersions();
 
-       if (typeof window !== 'undefined') {
-        window.localStorage.removeItem(draftKey);
-      }
-      
       // Redirect to edit page if creating new post
       if (mode === 'create') {
         window.location.href = `/admin/posts/edit/${savedPost.id}`;
@@ -722,10 +600,10 @@ const PostEditorInner: React.FC<PostEditorProps> = ({
     } finally {
       setSaving(false);
     }
-  }, [fetchVersions, formData, mode, post?.id, draftKey, validateForm, toast]);
+  }, [base, editorMode, fetchVersions, formData, mode, post?.id, saveFields, saved, validateForm, toast]);
 
   const handleFieldChange = useCallback((field: keyof PostFormData, value: any) => {
-    let didChange = false;
+    if (field === 'slug') setSlugDirty(true);
 
     setFormData((prev) => {
       const prevValue = prev[field];
@@ -733,20 +611,13 @@ const PostEditorInner: React.FC<PostEditorProps> = ({
         return prev;
       }
 
-      didChange = true;
+      // Source edits supersede the old block document. Rebuild it only when returning to the visual editor.
+      if (field === 'content') return { ...prev, content: value, blocks: { blocks: [] } };
       return { ...prev, [field]: value };
     });
 
-    if (!didChange) {
-      return;
-    }
-
     if (errors[field]) {
       setErrors(prev => ({ ...prev, [field]: '' }));
-    }
-
-    if (field === 'slug') {
-      setSlugDirty(Boolean(value));
     }
   }, [errors]);
 
@@ -769,21 +640,6 @@ const PostEditorInner: React.FC<PostEditorProps> = ({
     });
     setErrors((prevErrors) => (prevErrors.content ? { ...prevErrors, content: '' } : prevErrors));
   }, []);
-
-  useEffect(() => {
-    if (!isEditorJsActive) return;
-    if (formData.blocks && formData.blocks.blocks.length > 0) return;
-    if (!formData.content || formData.content.trim().length === 0) return;
-
-    const converted = htmlToEditorJs(formData.content);
-    if (converted.blocks.length === 0) return;
-
-    setFormData((prev) => ({
-      ...prev,
-      blocks: converted
-    }));
-    setErrors((prevErrors) => (prevErrors.content ? { ...prevErrors, content: '' } : prevErrors));
-  }, [formData.blocks?.blocks?.length, formData.content, isEditorJsActive]);
 
   const switchToEditorMode = useCallback(() => {
     setFormData((prev) => {
@@ -821,8 +677,10 @@ const PostEditorInner: React.FC<PostEditorProps> = ({
     setShowMediaManager(false);
   }, [setFeaturedImage]);
 
+  if (draft.prompt) return draft.prompt;
+
   return (
-    <div className="post-editor">
+    <div className="post-editor" inert={saving || revisionBusy || Boolean(restoringVersionId)}>
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
         {/* Main Content Area */}
         <div className="lg:col-span-3 space-y-6">
@@ -1099,13 +957,14 @@ const PostEditorInner: React.FC<PostEditorProps> = ({
           <div className="card p-6">
             <h3 className="text-lg font-semibold mb-4">SEO Settings</h3>
             <SEOMetadataEditor
+              key={revisionLoad}
               metadata={formData.seoMetadata}
               onChange={(metadata) => handleFieldChange('seoMetadata', metadata)}
               postTitle={formData.title}
               postExcerpt={formData.excerpt}
               postContent={formData.content}
               postTags={selectedTagNames}
-              previewPathTemplate={seoPreviewPathTemplate}
+              previewPath={seoPreviewPath}
               actions={editorExtensions.some((extension) => extension.SeoActions) ? renderSeoActions : undefined}
             />
           </div>
@@ -1115,23 +974,37 @@ const PostEditorInner: React.FC<PostEditorProps> = ({
         <div className="space-y-6">
           {/* Publishing Controls */}
           <div className="space-y-4">
+            <DraftPreview kind="post" payload={{
+              ...saveFields, id: mode === 'edit' ? post?.id : undefined,
+              status: formData.status, publishedAt: formData.publishedAt, editorMode
+            }} />
             <PublishingControls
+              postId={mode === 'edit' ? normalizedPost?.id : undefined}
+              revisionPayload={{ ...saveFields, editorMode, updatedAt: base }}
+              validateRevision={validateForm}
+              onRevisionBusyChange={setRevisionBusy}
+              onRevisionScheduled={() => {
+                setFormData(live.formData);
+                setEditorMode(live.editorMode);
+                setSlugDirty(Boolean(live.formData.slug));
+                setRevisionLoad((value) => value + 1);
+                saved(live.formData);
+              }}
+              onLoadRevision={(data: Record<string, unknown>) => {
+                const revision = postToForm(data as unknown as BlogPost, defaultLocale, formData.authorId, blockEditorEnabled && data.editorMode !== 'source');
+                setFormData({ ...revision, status: formData.status, publishedAt: formData.publishedAt });
+                setSlugDirty(Boolean(revision.slug));
+                setRevisionLoad((value) => value + 1);
+                setEditorMode(blockEditorEnabled && data.editorMode !== 'source' ? 'editorjs' : 'source');
+              }}
               status={formData.status}
               publishedAt={formData.publishedAt}
               onSave={handleSave}
               saving={saving}
               mode={mode}
-              hasChanges={hasUnsavedChanges}
+              hasChanges={hasUnsavedChanges || (mode === 'create' && Boolean(variantSource))}
             />
-            <div className="rounded-md border border-border bg-muted/40 p-3 text-center text-xs text-muted-foreground">
-              {!hydrated
-                ? 'Autosave enabled'
-                : lastSavedAt
-                  ? `Last saved ${lastSavedAt.toLocaleTimeString()}`
-                  : autosaveTimestamp
-                    ? `Last autosaved ${autosaveTimestamp.toLocaleTimeString()}`
-                    : 'Autosave enabled'}
-            </div>
+            {draft.status}
           </div>
 
           {sidebarPanels}

@@ -68,26 +68,49 @@ The endpoint is available after install/setup is complete (the normal setup gate
 - `comments_queue_list`
 - `comments_moderate`
 
-Notes:
+### Newsletter Feature (`newsletter`)
+- `newsletter_status`
+- `newsletter_subscribers_list`
+
+Feature tool registration rules
 - Feature tool names are required to start with `<featureId>_`.
 - Duplicate tool names are skipped fail-closed.
 - If feature tool registration fails, core tools remain available.
 
-## Notes for Agents
+## Editing pages and posts
 
-- Prefer `*_list` / `*_get` tools before mutating tools.
-- Use `authors_list` first if you need an `authorId`.
-- `post_create` / `page_create` auto-generate slugs from titles when omitted.
-- `post_create` / `post_update` accept plain `content` or EditorJS `blocks`.
-- `page_create` / `page_update` accept section arrays for the page builder.
-- Mutating tools return MCP tool results; some clients normalize server tool errors into generic "MCP error ..." messages.
+1. Read `adastro_status` for `defaultLocale` and `locales`. Use `authors_list` to choose an author.
+2. Filter `pages_list` or `posts_list` by `locale` when looking for a translation. Slug lookups and new pages or posts use the configured default locale when omitted. An ID lookup or update with a different locale returns an error. Create a separate record for another language.
+3. Use `page_get` or `post_get` before editing. Pass the returned `id` and `updatedAt` timestamp to the matching update tool as `id` and `expectedUpdatedAt`. If the record changed, fetch it again and compare the changes before retrying.
+4. Omit unrelated fields from an update. Changing a published record takes effect immediately. To schedule a revision while keeping a published post online, use the admin editor.
+
+### Page layouts
+
+For a classic page, omit `sections` and provide `content` or an EditorJS document in `blocks`. For a section layout, create a draft with the following `page_create` arguments.
+
+```json
+{
+  "title": "Field notes",
+  "status": "draft",
+  "sections": [
+    { "type": "hero", "content": { "heading": "Field notes" } },
+    { "type": "cta", "content": { "ctaLabel": "Read articles", "ctaHref": "/blog" } }
+  ]
+}
+```
+
+The generated slug is `field-notes`. Supplying sections without a template selects `landing` on create or when adding sections to a classic page. Existing `home`, `landing` and `blog` layouts keep their template. A section layout displays the sections in place of the classic body. MCP rejects an explicit `default` template with nonempty sections.
+
+The tool schemas describe fields for `hero`, `info_blocks`, `feature_grid`, `rich_text`, `image`, `video` and `cta`. Use relative or HTTP(S) links for media. Links also support `mailto:` and `tel:`. Unknown section types and invalid field shapes return errors.
+
+When updating, omit `sections` to preserve them. To reorder or edit, send the complete array with existing section IDs, preserving all sections you want to keep. Use zero-based `orderIndex` values or omit them to use array order. A new section can omit its ID. Sending `sections: []` clears the list.
 
 ## Security Model
 
 - Single bearer token (`MCP_SERVER_TOKEN`) for server-to-server use.
 - No browser auth/session cookies required.
 - No arbitrary database query execution.
-- Reuses existing AdAstro repositories/services (same validation and business rules as the admin API).
+- The token grants publishing, settings and active feature access, including subscriber data when enabled. There is no separate draft-only role. Use trusted server clients.
 - Feature tools are availability-gated by feature state (`features.<id>.enabled`) before registration.
 
 Recommended hardening for production:
