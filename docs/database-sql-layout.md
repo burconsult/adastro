@@ -11,7 +11,7 @@ Path:
 
 What it contains:
 - Core CMS tables (`authors`, `posts`, `pages`, `page_sections`, `media_assets`, `site_settings`, taxonomy, migration jobs/artifacts, analytics, user profiles, etc.)
-- Core helper functions/triggers used by the app
+- Core functions and triggers, including author and storage policy helpers in `adastro_private`
 - Core RLS policies
 
 What it does **not** contain:
@@ -38,6 +38,7 @@ Path:
 - `infra/supabase/migrations/012_atomic_page_saves.sql`
 - `infra/supabase/migrations/013_scheduled_post_revisions.sql`
 - `infra/supabase/migrations/014_retire_content_template.sql`
+- `infra/supabase/migrations/015_private_policy_helpers.sql`
 
 Migration notes:
 - `001_content_locales.sql` upgrades pre-locale installs by adding `posts.locale`/`pages.locale` and locale-scoped uniqueness (`UNIQUE(locale, slug)`).
@@ -50,6 +51,7 @@ Migration notes:
 - `012_atomic_page_saves.sql` requires the version allocator from `008`. The service-only `save_page_with_sections` function locks the target, checks the expected author and timestamp when supplied, and writes the page, sections and snapshot in one transaction. Omitting sections retains them. An empty array clears them.
 - `013_scheduled_post_revisions.sql` adds `scheduled_post_revisions` with service-only access and registers `adastro-publish-scheduled-revisions` every minute. It depends on versioning, Supabase Cron and the audit ledger from `008`, `010` and `011`.
 - `014_retire_content_template.sql` replaces `content` in pages and version snapshots with `default` for body-only pages or `home`, `blog` or `landing` for section layouts based on the slug. It leaves all other templates and section rows alone and is safe to rerun.
+- `015_private_policy_helpers.sql` moves three privileged helpers into `adastro_private`, preserves existing policy references and restricts the migration upload bucket lookup to the service role. Keep this schema out of the Data API's exposed schemas. See [helper grants](security.md#helper-functions).
 
 ### 3) Demo Data (optional)
 
@@ -132,12 +134,13 @@ Fresh install:
 
 Existing install upgrade:
 
-1. Review pending core upgrades through `014` in numeric order. The Norwegian bootstrap migrations apply only to sites using that content path.
-2. On a site already current through `011`, run `012`, `013` and `014` in order before deploying the updated app. See [upgrade checks](../INSTALLATION.md#upgrading-an-existing-site).
+1. Review pending core upgrades through `015` in numeric order. The Norwegian bootstrap migrations apply only to sites using that content path.
+2. On a site current through `011`, run `012`, `013`, `014` and `015` in order before deploying the updated app. Sites current through `014` need only `015`. See [upgrade checks](../INSTALLATION.md#upgrading-an-existing-site).
 3. Confirm the database jobs and a page save and restore. Skip the demo seed when retaining existing site content and settings.
 
 ## Safety / Idempotency Notes
 
+- Once the private policy helpers are in place, the local setup runner skips migrations `005` through `009`. These older scripts reference or recreate helpers in `public`. Avoid replaying them manually after `015` or on the current baseline.
 - Core SQL files are written to be additive/idempotent (`IF NOT EXISTS`, guarded policy/trigger creation where possible).
 - Scheduled publishing uses Supabase Cron rather than hosting-provider cron so publication timing is consistent across Vercel and Netlify plans.
 - Feature SQL is isolated so deactivated features do not require their tables.

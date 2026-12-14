@@ -46,7 +46,7 @@ try {
   runCommand('node', ['scripts/ci/check-admin-consistency.mjs'], { env });
   runCommand('node', ['scripts/ci/check-theme-tokens.mjs'], { env });
   if (withSeed) {
-    for (const name of ['atomic-page-saves', 'scheduled-post-revisions']) {
+    for (const name of ['atomic-page-saves', 'scheduled-post-revisions', 'private-policy-helpers']) {
       const fixture = new URL('../../tests/fixtures/' + name + '.sql', import.meta.url);
       queryLocalPostgres(readFileSync(fixture, 'utf8'));
       console.log('Editorial database checks passed for ' + name);

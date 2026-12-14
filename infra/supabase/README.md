@@ -41,6 +41,8 @@ Run `npm run local:doctor` if you want a quick readiness check for port collisio
 
 ## Migration Scripts
 
+For existing sites, follow the [numbered upgrade instructions](../../INSTALLATION.md#upgrading-an-existing-site). Sites current through `014` need only `015_private_policy_helpers.sql`. Keep `adastro_private` out of the Data API's exposed schemas so the [policy helpers](../../docs/security.md#helper-functions) stay internal.
+
 - `npm run db:setup` - Run the consolidated schema SQL
 - `npm run db:seed` - Insert seed data
 - `npm run db:full` - Setup + seed (recommended for first time)

@@ -63,7 +63,7 @@ All gates must be `PASS` before tagging.
 ## Operator Follow-ups
 
 - Supabase currently warns that leaked-password protection is disabled; enable it in Auth settings when the project plan supports it.
-- Existing Supabase advisor warnings for fixed-key bucket helpers and `current_author_id()` are accepted only because those functions expose no secret-bearing generic lookup and are intentionally constrained by their callers and grants.
+- The 1.6 release accepted the advisor warnings for the two bucket helpers and `current_author_id()`. Upgrading sites should apply [migration 015](database-sql-layout.md#recommended-install-order) to move these helpers out of the public Data API.
 
 ## Final Release Sequence
 
