@@ -11,7 +11,7 @@ import {
   shouldForceNoStore
 } from './lib/http/cache-policy.js';
 import { isSameOriginRequest, isUnsafeMethod } from './lib/security/request-guards.js';
-import { getSiteContentRouting, getSiteLocaleConfig } from './lib/site-config.js';
+import { getDefaultSiteLocaleConfig, getSiteContentRouting, getSiteLocaleConfig } from './lib/site-config.js';
 import { resolveLegacyBlogPath } from './lib/routing/articles.js';
 import {
   shouldBypassSetupRedirect,
@@ -86,7 +86,8 @@ const getLocaleConfigForRequest = async (): Promise<{ defaultLocale: string; loc
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { url, redirect } = context;
-  const localeConfig = await getLocaleConfigForRequest();
+  const setupConfigured = hasRequiredSetupEnv();
+  const localeConfig = setupConfigured ? await getLocaleConfigForRequest() : getDefaultSiteLocaleConfig();
   const originalRequestPathname = typeof context.locals.requestPathname === 'string' && context.locals.requestPathname.length > 0
     ? context.locals.requestPathname
     : url.pathname;
@@ -110,11 +111,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const isAdminRoute = url.pathname.startsWith('/admin');
   const isProfileRoute = requestPolicyPath === '/profile' || requestPolicyPath.startsWith('/profile/');
 
-  if (!hasRequiredSetupEnv() && !shouldBypassSetupRedirect(requestPolicyPath)) {
+  if (!setupConfigured && !shouldBypassSetupRedirect(requestPolicyPath)) {
     return redirect('/setup');
   }
 
-  if (hasRequiredSetupEnv()) {
+  if (setupConfigured) {
     const setupGate = await getSetupGateState();
 
     if (setupGate.completed && (isSetupRoute || isSetupApiRoute)) {
@@ -214,7 +215,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   if (
-    !url.pathname.startsWith('/api')
+    setupConfigured
+    && !isSetupRoute
+    && !url.pathname.startsWith('/api')
     && !url.pathname.startsWith('/admin')
     && requestPolicyPath !== '/profile'
     && !requestPolicyPath.startsWith('/auth')

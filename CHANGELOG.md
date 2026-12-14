@@ -28,6 +28,7 @@ All notable changes to AdAstro are documented in this file.
 - Admin pages use the role in Supabase app metadata. Authors must have a linked author profile to open the workspace.
 
 ### Fixed
+- The setup wizard can display missing environment variables before the site has a database connection.
 - Fixed AI narration attachment reporting, JSON and audio requests, and validation of image settings across admin and MCP.
 - Fixed migration job creation, WordPress import error handling, delete counts and tag statistics on sites with more than one page of results.
 - Signed-out sessions now return an anonymous user state. Other authentication errors still propagate.

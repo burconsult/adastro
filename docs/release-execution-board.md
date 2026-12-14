@@ -6,7 +6,7 @@
 
 | Gate | Area | Status | Current evidence and remaining work |
 | --- | --- | --- | --- |
-| G1 | Setup and installation | BLOCKED | Isolated local core and seeded installs passed. Fresh Vercel and Netlify setup against a new Supabase project remains unverified. Existing previews use different setup state. |
+| G1 | Setup and installation | BLOCKED | Isolated local core and seeded installs passed. An unconfigured bundle rendered the wizard and status endpoint with outgoing requests blocked. Fresh Vercel and Netlify setup against a new Supabase project remains unverified. Existing previews use different setup state. |
 | G2 | Schema and migrations | PASS | Verified local schema through 015, atomic saves, scheduled revisions and private helper grants. The live migration history includes 012–015. The minute worker completed 15 runs in the 15-minute sample. |
 | G3 | Feature lifecycle | IN_PROGRESS | Local activation, use, deactivation, purge and reinstall passed for AI, comments and newsletter. Verify retained-data reinstall and provider actions on staging. AI request tests used mocks. |
 | G4 | Auth and security defaults | PASS | Signed-out, role, MFA and database permission checks passed. Both npm audits were clean. See the hosted advisor follow-ups below. |
@@ -16,7 +16,7 @@
 | G8 | Admin and editorial workflows | PASS | Local publish, version history and deletion passed for posts and pages. Checked draft recovery, three preview widths, scheduled update load and cancellation, audit paging, CSV and JSON export, and rejection of one-day retention. |
 | G9 | SEO and routing | IN_PROGRESS | Local pagination, search, sitemap and draft exclusion passed. Verify deployed archive paths, links, canonical URLs and metadata with the current build. |
 | G10 | Hosted performance | IN_PROGRESS | Record mobile Lighthouse and regional PageSpeed Insights on home, index and article after deployment. The initial PSI API request was rate limited. |
-| G11 | Automated validation and deployment parity | IN_PROGRESS | Clean install, strict typecheck, 1,026 tests in 144 files with no skips, both adapter builds and local checks passed. Attach CI, preview and deployed smoke results for this revision. |
+| G11 | Automated validation and deployment parity | IN_PROGRESS | Clean install, strict typecheck, 1,027 tests in 145 files with no skips, both adapter builds and local checks passed. Attach CI, preview and deployed smoke results for this revision. |
 | G12 | Release hygiene and documentation | IN_PROGRESS | Upgrade instructions and Unreleased notes cover 012–015. Version promotion and publication require a separate decision. |
 
 ## Reproduction and known issues

@@ -84,6 +84,8 @@ Keep `SUPABASE_SECRET_KEY` server-only.
 
 ### 4) Open `/setup`
 
+When required Supabase variables are missing, the wizard uses a standalone layout and default routing. Set the missing variables in the host and redeploy before continuing with database setup.
+
 After redeploy, open `/setup`.
 
 Expected behavior for RC flow:

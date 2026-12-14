@@ -1,0 +1,20 @@
+---
+import "@/styles/global.css";
+import ThemeInitScript from "@/components/ThemeInitScript.astro";
+
+const { title, description } = Astro.props;
+---
+<!doctype html>
+<html lang="en" data-theme="adastro" data-theme-mode="system">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="description" content={description} />
+    <title>{title}</title>
+    <ThemeInitScript />
+  </head>
+  <body>
+    <main><slot /></main>
+  </body>
+</html>
